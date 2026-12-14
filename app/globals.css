@@ -32,6 +32,23 @@
   --shadow-neon:      0 0 18px rgba(168, 85, 247, 0.35), 0 0 40px rgba(34, 211, 238, 0.1);
   --font-mono:        'JetBrains Mono', 'Fira Code', 'SFMono-Regular', 'Consolas', monospace;
   --sidebar-w:        220px;
+  /* ── Spec v2 tokens (SPEC.md §13). Canonical names; the older names above are being mapped onto these in R1. ── */
+  --arcane:           #a66cff;
+  --arcane-strong:    #7c3aed;
+  --live:             #2fd5ea;
+  --ember:            #f2b544;
+  --spark:            #ff8a3d;
+  --blood:            #ef5a5f;
+  --parchment:        #a48b63;
+  --parchment-edge:   #7a6547;
+  --ink:              #1f140b;
+  --rank-ash:         #a39a8f;
+  --rank-iron:        #8f9aa6;
+  --rank-steel:       #8fb6cc;
+  --rank-silver:      #dfe3e8;
+  --rank-gold:        #e9b949;
+  --rank-obsidian:    #c9a4ff;
+  --font-ui:          system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
 }
 
 *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
