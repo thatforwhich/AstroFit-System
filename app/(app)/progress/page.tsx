@@ -159,7 +159,7 @@ function Cardio({ d }: { d: Data }) {
             <button className={`filter-chip ${metric === "time" ? "active" : ""}`} onClick={() => setMetric("time")}>Time</button>
           </div>
         </div>
-        <Chart kind="bar" color="var(--accent-cyan)" points={weekly}
+        <Chart kind="bar" color="var(--arcane)" points={weekly}
           fmt={v => (metric === "distance" ? String(Math.round(v * 10) / 10) : `${Math.round(v)}m`)}
           label={p => `${weekOf(p.x)} · ${metric === "distance" ? `${Math.round(p.y * 100) / 100} ${du}` : fmtDuration(p.y * 60, { long: true })}`} />
       </div>
@@ -171,7 +171,7 @@ function Cardio({ d }: { d: Data }) {
       {a && a.hasDistance && (
         <div className="card section">
           <div className="card-header"><span className="card-title">{a.name} pace</span><span className="row-sub">lower is faster</span></div>
-          <Chart points={pace} color="var(--accent-cyan)" fmt={v => fmtDuration(v)}
+          <Chart points={pace} color="var(--arcane)" fmt={v => fmtDuration(v)}
             label={p => `${fmtDate(p.x)} · ${fmtPace(p.y, du)}`} />
         </div>
       )}

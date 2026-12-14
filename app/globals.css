@@ -295,7 +295,8 @@ button.row-card { width: 100%; text-align: left; cursor: pointer; }
   border: 1px solid transparent; border-radius: 999px;
 }
 .badge-purple { background: var(--arcane-tint); color: var(--arcane); border-color: var(--arcane-line); }
-.badge-cyan   { background: var(--live-tint);   color: var(--live);   border-color: var(--live-line); }
+/* Cyan is for what's live (SPEC §13); these older "cyan" accents mark static things, so they use arcane. */
+.badge-cyan   { background: var(--arcane-tint); color: var(--arcane); border-color: var(--arcane-line); }
 .badge-green  { background: var(--success-bg);  color: var(--success); border-color: var(--success-border); }
 .badge-red    { background: var(--blood-tint);  color: var(--blood);  border-color: var(--blood-line); }
 .badge-gold   { background: var(--ember-tint);  color: var(--ember);  border-color: var(--ember-line); }
@@ -333,7 +334,7 @@ button.row-card { width: 100%; text-align: left; cursor: pointer; }
   padding: 24px; background: rgba(6, 5, 8, 0.74);
 }
 .modal {
-  position: relative; width: 100%; max-width: 480px; max-height: 88vh; display: flex; flex-direction: column; overflow: hidden;
+  position: relative; width: 100%; max-width: 480px; max-height: 88vh; max-height: 88dvh; display: flex; flex-direction: column; overflow: hidden;
   padding: 20px; background: var(--surface); border: 1px solid var(--border-bright); border-radius: var(--radius-lg); box-shadow: var(--shadow);
 }
 .modal-wide { max-width: 620px; }
@@ -892,7 +893,7 @@ a.lift-name:hover { color: var(--arcane); }
 .gap-3 { gap: 12px; }
 .gap-4 { gap: 16px; }
 .text-purple  { color: var(--arcane); }
-.text-cyan    { color: var(--live); }
+.text-cyan    { color: var(--arcane); }
 .text-gold    { color: var(--ember); }
 .text-muted   { color: var(--text-muted); }
 .text-success { color: var(--success); }
@@ -1022,7 +1023,7 @@ a.lift-name:hover { color: var(--arcane); }
   .dash-title { font-size: 24px; }
   .modal-overlay { padding: 0; align-items: flex-end; }
   .modal {
-    max-width: 100%; max-height: 90vh; border-bottom: 0; border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    max-width: 100%; max-height: 90vh; max-height: 90dvh; border-bottom: 0; border-radius: var(--radius-lg) var(--radius-lg) 0 0;
     padding: 18px 16px calc(16px + env(safe-area-inset-bottom));
   }
   .form-grid-3 { grid-template-columns: 1fr 1fr; }

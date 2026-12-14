@@ -62,7 +62,7 @@ export default function Chart({ points, fmt = v => String(Math.round(v)), kind =
             <text x={L - 6} y={yAt(t) + 3} textAnchor="end">{fmt(t)}</text>
           </g>
         ))}
-        {points.map((p, i) => i % labelEvery === 0 || i === n - 1 ? (
+        {points.map((p, i) => i === n - 1 || (i % labelEvery === 0 && n - 1 - i >= labelEvery) ? (
           <text key={i} x={xAt(i)} y={H - 6} textAnchor="middle">{shortDate(p.x)}</text>
         ) : null)}
         {kind === "line" ? (

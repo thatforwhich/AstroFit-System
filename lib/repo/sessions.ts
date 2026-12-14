@@ -249,7 +249,7 @@ export function addCardioBlock(user: UserRow, sessionId: number, activityTypeId:
 /** Start a session pre-filled from a routine. */
 export function startFromRoutine(user: UserRow, routineId: number) {
   const r = db.prepare("SELECT * FROM routines WHERE id = ? AND user_id = ?").get(routineId, user.id) as { id: number; name: string } | undefined;
-  if (!r) throw notFound("Routine not found");
+  if (!r) throw notFound("Loadout not found");
   const blocks = db.prepare("SELECT * FROM routine_blocks WHERE routine_id = ? ORDER BY position, id").all(routineId) as {
     kind: string; superset: number | null; exercise_id: number | null; activity_type_id: number | null; sets_count: number;
     rep_min: number | null; rep_max: number | null; target_weight_kg: number | null; rest_s: number | null;

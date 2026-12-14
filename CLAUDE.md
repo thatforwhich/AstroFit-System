@@ -30,7 +30,7 @@ Next.js 16 App Router, one Docker container, SQLite. All UI is `"use client"` an
 - **Client IP**: use `clientIp()`. It prefers `CF-Connecting-IP`, but only when `TRUST_CF_CONNECTING_IP=true` (any client can send that header). Don't trust the leftmost `X-Forwarded-For`, which clients control.
 - **API**: every handler except login and setup uses `route()` from `lib/api.ts`, which handles auth, the CSRF origin check, JSON parsing, errors and `{ admin: true }`. Throw `bad()`, `notFound()` or `HttpError` to return an error. Scope every query to `user.id`; the `own*` helpers in `lib/repo/sessions.ts` do this for sessions, blocks and sets.
 - **Database**: `lib/db.ts` opens the DB on first use, never on import, because `next build` imports every route in parallel workers. Don't query it at module level. Schema changes go in as a new entry in its `MIGRATIONS` array (versioned with `PRAGMA user_version`), never by editing `SCHEMA_V1` in `lib/schema.ts`, which existing databases won't re-run. `seedLibrary` adds missing built-in exercises on every boot.
-- **Client vs server code**: anything importing `lib/db.ts` is server-only. Pages can't import `lib/repo/*`, which is why `app/(app)/body/page.tsx` repeats the measurement list from `lib/repo/body.ts`. Shared shapes live in `lib/types.ts`, and `lib/exerciseSeed.ts` and `lib/units.ts` are safe on both sides.
+- **Client vs server code**: anything importing `lib/db.ts` is server-only. Pages can't import `lib/repo/*`. Shared shapes live in `lib/types.ts`, and `lib/exerciseSeed.ts` and `lib/units.ts` are safe on both sides.
 
 ## Units and time
 
@@ -56,11 +56,11 @@ This is the rule most likely to cause data bugs:
 
 ## Design system
 
-Cyberpunk dark theme in `app/globals.css`, consistent with Amethyst/ComicOrbit/SkyBit: purple/cyan/magenta, grid and scanline backdrop, circuit background. The file is the v1 base plus an "AstroFit v2 additions" section; add new styles to the additions.
+Dark fantasy "arcane forge" theme (`SPEC.md` §13) in `app/globals.css`. The §13 tokens in `:root` are canonical (`--arcane`, `--live`, `--ember`, `--blood`, `--parchment`, `--rank-*`, …); older names (`--primary`, `--accent-cyan`, `--xp-color`, `--danger`, …) are aliases of them, so new code uses the §13 names. **Light is earned:** static UI is flat, with no ambient animation, decorative glow, gradients, grids or corner brackets. Glow and motion are only for what was earned (full bars, cleared quests) or is live (`--live`: the active workout, the rest timer). Respect `prefers-reduced-motion`.
 
-Body text uses system fonts. `var(--font-mono)` (JetBrains Mono) is only for labels, badges, stat values and form labels. Auth and modal cards use `overflow: hidden` with brackets 10px inside (cyan top-left, magenta bottom-right). Sidebar active state uses `box-shadow: inset 2px 0 0 var(--accent-cyan)`, not `border-left`. Page titles use a chromatic `text-shadow`. Branding is text-only, with no logo image.
+Type has three tiers: `var(--font-ui)` (system font) for all UI and numbers (with `tabular-nums`), `var(--font-serif)` (Cinzel) for page titles and section headings, `var(--font-gothic)` (Grenze Gotisch) for drama only (System popups, level, rank). Both display fonts load through `next/font/google` in `app/layout.tsx`. Buttons are sentence case; labels are at least 11px; touch targets at least 44px; text contrast at least 4.5:1. Branding is text-only, with no logo image.
 
-Mobile breakpoints: 900px (sidebar becomes a drawer, bottom tab bar appears) and 640px (inputs get `font-size: 16px` to prevent iOS zoom, modals become bottom sheets). There is no top bar on phones: the tab bar's More opens the menu, and the workout page has its own back button. The app draws under the status bar, so anything at the top needs `env(safe-area-inset-top)`, and anything at the bottom needs `env(safe-area-inset-bottom)`.
+Layout and navigation (`app/(app)/layout.tsx`, styles in `app/(app)/shell.css`, nav items and `isActive` in `lib/nav.ts`): one phone-width column at every width, no sidebar. A bottom bar (Home → `/system`, Quests, Train, Progress, More) is hidden during a live workout; Train and More open sheets that cover the bar (higher z-index, `dvh` heights, never `vh`). `/` redirects to `/system`; the old Today page lives at `/week`. Inputs get `font-size: 16px` at ≤640px to prevent zoom, and modals become bottom sheets. The app draws under the status bar, so anything at the top needs `env(safe-area-inset-top)`, and anything at the bottom needs `env(safe-area-inset-bottom)`. Sounds: `lib/sound.ts` (Web Audio, mute switch in More and Settings). The workout page keeps the screen on through `lib/wakeLock.ts` (switch in Settings).
 
 ## PWA
 

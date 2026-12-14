@@ -36,6 +36,10 @@ const nextConfig: NextConfig = {
   async headers() {
     return [{ source: "/(.*)", headers: securityHeaders }];
   },
+  // The app opens on the System (SPEC.md §14). A real 307 here; app/(app)/page.tsx redirects too, as a fallback.
+  async redirects() {
+    return [{ source: "/", destination: "/system", permanent: false }];
+  },
 };
 
 export default nextConfig;
