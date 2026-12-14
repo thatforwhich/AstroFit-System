@@ -1,7 +1,7 @@
 // The System's rules: every number the engine uses. SPEC.md says what they mean.
 // Changing any value here means bumping RULES_VERSION so cached state is recomputed.
 
-export const RULES_VERSION = 3;
+export const RULES_VERSION = 4;
 
 export type Rank = "E" | "D" | "C" | "B" | "A" | "S";
 export const RANKS: readonly Rank[] = ["E", "D", "C", "B", "A", "S"];
@@ -169,6 +169,21 @@ export const STATS = {
   senWeighInsPerWeek: 3,
 };
 
+/**
+ * SPEC §11 (M5): System push notifications. Times are local wall-clock "HH:MM" in the user's zone.
+ * They only decide when a push goes out; they never change the ledger.
+ */
+export const PUSH = {
+  /** Daily reminder if today's daily (or penalty quest) isn't cleared yet. */
+  reminderAt: "20:00",
+  /** Penalty quest notice, the day after a missed daily. */
+  penaltyAt: "00:05",
+  /** Level-ups and rank-ups older than this many days before today are never pushed. */
+  eventLookbackDays: 1,
+  /** How long a push service keeps trying to deliver each kind, in seconds. */
+  ttl: { reminder: 4 * 60 * 60, penalty: 12 * 60 * 60, event: 24 * 60 * 60 },
+};
+
 export const RULES = {
   version: RULES_VERSION,
   dailyTargets: DAILY_TARGETS,
@@ -189,5 +204,6 @@ export const RULES = {
   rankLevels: RANK_LEVELS,
   trials: TRIALS,
   stats: STATS,
+  push: PUSH,
 };
 export type Rules = typeof RULES;

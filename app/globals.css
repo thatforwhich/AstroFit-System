@@ -1863,3 +1863,6 @@ button.row-card { width: 100%; text-align: left; cursor: pointer; font-family: i
   .sys-status b { font-size: 28px; }
   .sys-ledger li { grid-template-columns: 78px 1fr 48px; }
 }
+
+/* System windows outside the System page (M5): the same palette as .sys-page. */
+.sys-popup-host { --sys: #4cc9ff; --sys-dim: rgba(76, 201, 255, 0.35); --sys-bg: rgba(6, 14, 28, 0.92); --sys-red: #ff4d6a; --sys-gold: #f5c451; }

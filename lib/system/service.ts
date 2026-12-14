@@ -11,6 +11,7 @@ import type { UserRow } from "../api";
 import { addDays, localDay, safeTz } from "../tz";
 import { resolveDailyMapping, runEngine, type EngineResult, type LedgerEntry, type LedgerKind, type Pause, type SystemConfig } from "./engine";
 import { DAILY_PARTS, RULES, RULES_VERSION, type DailyPart } from "./rules";
+import { remaining } from "./notify";
 import { loadSnapshot, type Snapshot } from "./snapshot";
 import {
   cleanOverrides, ensureSystemTables, getConfig, markSeen, readCache, saveConfig, seenKeys, writeCache, type StoredConfig,
@@ -64,15 +65,9 @@ export function compute(userId: number, now = nowIso()): Computed | null {
   return { config, snapshot, today, result, cached: false };
 }
 
+// Pure; lives with the push planner, which needs it too.
+export { remaining } from "./notify";
 type Amounts = Record<DailyPart, number>;
-
-/** What's left of today's daily, or of the penalty quest when it's open (it includes the daily). */
-export function remaining(result: EngineResult): Amounts {
-  const t = result.penalty?.status === "open" ? result.penalty.targets : result.today.targets;
-  const out = {} as Amounts;
-  for (const p of DAILY_PARTS) out[p] = Math.max(0, t[p] - result.today.totals[p]);
-  return out;
-}
 
 function mappingView(c: Computed) {
   const mapping = resolveDailyMapping(c.snapshot.exercises, c.config.dailyMap, RULES);
@@ -82,14 +77,26 @@ function mappingView(c: Computed) {
   return out;
 }
 
+function unseenPopups(userId: number, result: EngineResult) {
+  const seen = seenKeys(db, userId);
+  return result.ledger.filter(e => POPUP_KINDS.includes(e.kind) && !seen.has(e.key));
+}
+
+/** GET /api/system/popups: the unseen System windows only, for the app-wide popup (M5). */
+export function popupsView(userId: number, now?: string) {
+  const c = compute(userId, now);
+  if (!c || !c.config.enabled) return { popups: [] as LedgerEntry[], unseenCount: 0 };
+  const unseen = unseenPopups(userId, c.result);
+  return { popups: unseen.slice(-MAX_POPUPS), unseenCount: unseen.length };
+}
+
 /** The response of GET /api/system. */
 export function systemView(userId: number, opts: { offset?: number; now?: string } = {}) {
   const c = compute(userId, opts.now);
   if (!c) return { configured: false as const, rulesVersion: RULES_VERSION };
   const { config, result } = c;
 
-  const seen = seenKeys(db, userId);
-  const unseen = result.ledger.filter(e => POPUP_KINDS.includes(e.kind) && !seen.has(e.key));
+  const unseen = unseenPopups(userId, result);
   const newestFirst = [...result.ledger].reverse();
   const offset = Math.max(0, Math.floor(opts.offset ?? 0));
 

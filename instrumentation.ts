@@ -4,6 +4,7 @@ export async function register() {
   const g = globalThis as unknown as { __astrofitJobs?: boolean };
   if (g.__astrofitJobs) return;
   g.__astrofitJobs = true;
+  import("./lib/system/pushJob").then(m => m.startSystemPushes()).catch(e => console.error("[system] push job", e)); // The System (M5)
   const run = async () => {
     const [{ nightlyBackup }, { backupConfig }, { checkForUpdate }] = await Promise.all([import("./lib/backupCore"), import("./lib/backup"), import("./lib/updateCore")]);
     await nightlyBackup(backupConfig).catch(e => console.error("[backup] nightly copy failed", e));
