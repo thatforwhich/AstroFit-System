@@ -8,16 +8,17 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 npm run dev        # http://localhost:7090
 npm run build
 npm run typecheck
-docker build -t rayderc/astrofit:latest .
-docker rm -f astrofit; docker run -d --name astrofit -p 7090:7090 -v astrofit_data:/config --restart unless-stopped rayderc/astrofit:latest
+npm test           # System layer tests (Vitest), added in M1
 ```
 
-There is no test suite. Set `DATABASE_PATH` to a scratch file when running locally so you don't touch real data.
+Upstream's tests: none. The System layer (`lib/system/`) has its own Vitest suite. Set `DATABASE_PATH` to a scratch file when running locally so you don't touch real data.
+
+Deployment: this fork runs on agentbox and is deployed by its ops agent following `docs/agentbox/DEPLOY.md` (rootless podman, locally built image). Don't deploy, and don't use upstream's `rayderc/astrofit` image or its `docker run` commands.
 
 ## Product rules
 
 - Lifting and cardio are equal. One session holds both lift and cardio blocks.
-- No gamification: no XP, levels, streaks or challenges.
+- Gamification lives **only** in the System layer (see "The System" below and `SPEC.md`). Upstream AstroFit has none: keep the rest of the app free of XP, levels, quests and ranks.
 - Logging follows the Strong app: Previous column, W/D/F set tags, per-exercise rest, supersets, sticky notes.
 - Food tracking is optional and lives on its own tab. It never feeds into workouts.
 
@@ -80,3 +81,16 @@ A phone suspends the page while the screen is off, so `lib/push.ts` keeps a copy
 ## Backups, updates, sign-ins
 
 `lib/backupCore.ts` and `lib/updateCore.ts` are shared, unchanged, with NitroLog, ComicOrbit, SkyBit and Amethyst. Fix them in all five. `lib/backup.ts` is AstroFit's config; `instrumentation.ts` runs the nightly copy and the daily update check. The restore route uses `route(..., { raw: true })` so the wrapper doesn't read the upload. `sign_ins` is schema V5. The Dockerfile writes `/app/.build-time` for the update check.
+
+## The System (this fork only)
+
+A Solo Leveling-style game layer (daily and weekly quests, XP, levels, E→S ranks, penalties, derived stats). `SPEC.md` is the source of truth for its rules and milestones; read it before working on it. If the spec is ambiguous, take the simplest reading and list it under "Spec questions" in the PR. Never change a rule silently.
+
+- **Derived, never awarded.** `lib/system/engine.ts` is a pure function: history snapshot + rules + config + today → ledger + state. No DB access, no clock, no randomness. Everything the System shows is recomputed from AstroFit's own data.
+- **One coupling point.** `lib/system/snapshot.ts` is the only file that reads upstream tables (read-only). Other System code works on its plain objects. If upstream's schema changes, only this file and its tests should need to.
+- **Own storage.** System tables are named `system_*` and created idempotently (`CREATE TABLE IF NOT EXISTS`) by `lib/system/store.ts`, versioned by a `settings` row `system_schema_version`. Never add System tables to upstream's `MIGRATIONS` array. **Never create a table named `xp_events`**: `lib/migrateV1.ts` treats a DB containing it as v1 and converts it on boot.
+- **Time.** Every day/week boundary goes through `lib/tz.ts` with the user's stored time zone. Weeks start Monday.
+- **Rules.** All numbers live in `lib/system/rules.ts` with a `RULES_VERSION`. Changing a number means bumping it.
+- **Upstream files the System may touch:** `app/(app)/layout.tsx` (one nav entry), `app/globals.css` (additions section only), `instrumentation.ts` (one line, M5), `package.json` (Vitest), this file. Anything else needs a reason in the PR.
+- **Tests.** Engine behaviour is covered by Vitest with synthetic histories (no real data, no DB). Every rule in `SPEC.md` gets at least one test, including time-zone day boundaries and week rollover.
+- **Theme.** Original "System window" text and styling. No names, art or quoted lines from Solo Leveling.
