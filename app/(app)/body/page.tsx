@@ -5,23 +5,19 @@ import Chart from "@/app/components/Chart";
 import Icon from "@/app/components/Icon";
 import { useMe } from "@/app/components/MeContext";
 import { api, fmtDate, localDay, parseNum, useApi } from "@/lib/client";
-import { fmtWeight, kgTo, lengthToM, lengthUnitFor, mToLength, toKg, trim } from "@/lib/units";
+import { fmtWeight, kgTo, toKg } from "@/lib/units";
 
-// Same ids as lib/repo/body.ts, which can't be imported here because it opens the database.
-const MEASUREMENTS = [
-  { id: "neck", label: "Neck" }, { id: "chest", label: "Chest" }, { id: "waist", label: "Waist" }, { id: "hips", label: "Hips" },
-  { id: "arms", label: "Arms" }, { id: "thighs", label: "Thighs" }, { id: "calves", label: "Calves" },
-];
+// Body fat and tape measurements are hidden (SPEC.md §14), not gone: entries can still hold them,
+// and this page never sends them, so saving or deleting a weigh-in leaves them as they are.
+type Entry = { id: number; date: string; weightKg: number | null; notes: string | null };
+type Form = { weight: string; notes: string };
 
-type Entry = { id: number; date: string; weightKg: number | null; bodyFatPct: number | null; measurements: Record<string, number>; notes: string | null };
-type Form = { weight: string; fat: string; notes: string; m: Record<string, string> };
-
-const EMPTY: Form = { weight: "", fat: "", notes: "", m: {} };
+const EMPTY: Form = { weight: "", notes: "" };
+const shown = (e: Entry) => e.weightKg != null || !!e.notes;
 
 export default function BodyPage() {
   const { me } = useMe();
   const wu = me.weightUnit;
-  const lu = lengthUnitFor(me.distanceUnit);
   const { data, reload } = useApi<Entry[]>("/api/body");
   const [date, setDate] = useState(() => localDay());
   const [form, setForm] = useState<Form>(EMPTY);
@@ -33,10 +29,8 @@ export default function BodyPage() {
 
   const initial = useMemo<Form>(() => current ? {
     weight: current.weightKg != null ? fmtWeight(current.weightKg, wu) : "",
-    fat: current.bodyFatPct != null ? trim(current.bodyFatPct, 1) : "",
     notes: current.notes ?? "",
-    m: Object.fromEntries(Object.entries(current.measurements).map(([k, v]) => [k, trim(mToLength(v, lu), 1)])),
-  } : EMPTY, [current, wu, lu]);
+  } : EMPTY, [current, wu]);
 
   // Editing a date that already has an entry starts from what's saved there.
   useEffect(() => { setForm(initial); }, [initial]);
@@ -53,15 +47,7 @@ export default function BodyPage() {
     };
     try {
       if (form.weight !== initial.weight) { const n = num(form.weight); body.weightKg = n != null ? toKg(n, wu) : null; }
-      if (form.fat !== initial.fat) body.bodyFatPct = num(form.fat);
       if (form.notes !== initial.notes) body.notes = form.notes.trim() || null;
-      const m: Record<string, number | null> = {};
-      for (const { id } of MEASUREMENTS) {
-        if ((form.m[id] ?? "") === (initial.m[id] ?? "")) continue;
-        const n = num(form.m[id] ?? "");
-        m[id] = n != null ? lengthToM(n, lu) : null;
-      }
-      if (Object.keys(m).length) body.measurements = m;
       if (Object.keys(body).length === 1) { setMsg("Nothing changed"); return; }
       await api("/api/body", { body });
       await reload();
@@ -71,67 +57,48 @@ export default function BodyPage() {
 
   async function remove(en: Entry) {
     if (!confirm(`Delete the entry for ${fmtDate(en.date)}?`)) return;
-    try { await api(`/api/body/${en.id}`, { method: "DELETE" }); await reload(); }
+    // Clears what this page shows. The server drops the entry once nothing is left in it.
+    try { await api("/api/body", { body: { date: en.date, weightKg: null, notes: null } }); await reload(); }
     catch (x) { setErr((x as Error).message); }
   }
 
   if (!data) return <div className="loading">Loading…</div>;
 
-  const series = (f: (e: Entry) => number | null | undefined) => data.flatMap(e => { const v = f(e); return v != null ? [{ x: e.date, y: v }] : []; });
   const dec1 = (v: number) => String(Math.round(v * 10) / 10);
-  const charts = [
-    { key: "weight", title: "Body weight", unit: wu, points: series(e => (e.weightKg != null ? kgTo(e.weightKg, wu) : null)) },
-    { key: "fat", title: "Body fat", unit: "%", points: series(e => e.bodyFatPct) },
-    ...MEASUREMENTS.map(m => ({ key: m.id, title: m.label, unit: lu as string, points: series(e => (e.measurements[m.id] != null ? mToLength(e.measurements[m.id], lu) : null)) })),
-  ].filter(c => c.points.length > 0);
-
-  const recent = [...data].reverse();
+  const points = data.flatMap(e => (e.weightKg != null ? [{ x: e.date, y: kgTo(e.weightKg, wu) }] : []));
+  const recent = data.filter(shown).reverse();
 
   return (
     <div className="page">
-      <div className="dash-header"><div><h1 className="dash-title">Body</h1><p className="dash-subtitle">Weight, body fat and tape measurements</p></div></div>
+      <div className="dash-header"><div><h1 className="dash-title">Body</h1></div></div>
 
       <form className="card section" onSubmit={save}>
         <div className="form-stack">
-          <div className="form-grid-3">
+          <div className="form-grid-2">
             <div className="form-group"><label className="form-label" htmlFor="b-date">Date</label>
               <input id="b-date" type="date" className="form-input" value={date} max={localDay()} required onChange={e => { setDate(e.target.value); setMsg(""); }} /></div>
             <div className="form-group"><label className="form-label" htmlFor="b-weight">Weight ({wu})</label>
               <input id="b-weight" className="form-input" inputMode="decimal" value={form.weight} onChange={e => setForm({ ...form, weight: e.target.value })} /></div>
-            <div className="form-group"><label className="form-label" htmlFor="b-fat">Body fat (%)</label>
-              <input id="b-fat" className="form-input" inputMode="decimal" value={form.fat} onChange={e => setForm({ ...form, fat: e.target.value })} /></div>
-          </div>
-          <div className="section-label" style={{ margin: 0 }}>Measurements ({lu})</div>
-          <div className="measure-grid">
-            {MEASUREMENTS.map(m => (
-              <div key={m.id} className="form-group"><label className="form-label" htmlFor={`b-${m.id}`}>{m.label}</label>
-                <input id={`b-${m.id}`} className="form-input" inputMode="decimal" value={form.m[m.id] ?? ""} onChange={e => setForm({ ...form, m: { ...form.m, [m.id]: e.target.value } })} /></div>
-            ))}
           </div>
           <div className="form-group"><label className="form-label" htmlFor="b-notes">Notes</label>
             <input id="b-notes" className="form-input" value={form.notes} maxLength={500} onChange={e => setForm({ ...form, notes: e.target.value })} /></div>
           {err && <p className="form-error">{err}</p>}
           <div className="flex gap-2 items-center">
-            <button className="btn-primary">{current ? "Update entry" : "Save entry"}</button>
+            <button className="btn-primary">{current && shown(current) ? "Update entry" : "Save entry"}</button>
             {msg && <span className="text-muted" style={{ fontSize: 13 }}>{msg}</span>}
           </div>
         </div>
       </form>
 
-      {charts.length === 0 ? (
-        <div className="empty-state"><div className="empty-state-title">Nothing logged yet</div><div className="empty-state-desc">Each thing you track gets its own chart here.</div></div>
+      {points.length === 0 ? (
+        <div className="empty-state"><div className="empty-state-title">No weigh-ins yet</div></div>
       ) : (
-        <div className="grid-2 section">
-          {charts.map(c => (
-            <div key={c.key} className="card">
-              <div className="card-header">
-                <span className="card-title">{c.title}</span>
-                <span className="row-sub">{dec1(c.points[c.points.length - 1].y)} {c.unit}</span>
-              </div>
-              <Chart points={c.points} fmt={dec1} width={380} height={170} color={c.key === "weight" || c.key === "fat" ? undefined : "var(--accent-cyan)"}
-                label={p => `${fmtDate(p.x)} · ${dec1(p.y)} ${c.unit}`} />
-            </div>
-          ))}
+        <div className="card section">
+          <div className="card-header">
+            <span className="card-title">Body weight</span>
+            <span className="row-sub">{dec1(points[points.length - 1].y)} {wu}</span>
+          </div>
+          <Chart points={points} fmt={dec1} width={380} height={170} label={p => `${fmtDate(p.x)} · ${dec1(p.y)} ${wu}`} />
         </div>
       )}
 
@@ -145,8 +112,6 @@ export default function BodyPage() {
                   <span className="row-title">{fmtDate(e.date)}</span>
                   <span className="row-stats">
                     {e.weightKg != null && <span><b>{fmtWeight(e.weightKg, wu)}</b> {wu}</span>}
-                    {e.bodyFatPct != null && <span><b>{trim(e.bodyFatPct, 1)}</b>%</span>}
-                    {MEASUREMENTS.filter(m => e.measurements[m.id] != null).map(m => <span key={m.id}>{m.label} <b>{trim(mToLength(e.measurements[m.id], lu), 1)}</b></span>)}
                   </span>
                   {e.notes && <span className="row-body">{e.notes}</span>}
                 </button>

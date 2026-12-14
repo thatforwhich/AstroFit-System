@@ -7,7 +7,6 @@ import type { CoachProfile } from "@/lib/types";
 import { kgTo, toKg, trim, type WeightUnit } from "@/lib/units";
 
 const LEVEL = { beginner: "Newer lifter", intermediate: "Intermediate", advanced: "Experienced" };
-const BAND = { lean: "lean", fit: "fit", average: "average", high: "on the high side" };
 
 /** "About you" and what the builder read from your log, shown when "Base it on me" is ticked. */
 export default function PersonalPlan({ profile, unit, today, onSaved }: {
@@ -20,6 +19,7 @@ export default function PersonalPlan({ profile, unit, today, onSaved }: {
   const imperial = unit === "lb";
   const [ft, setFt] = useState(""), [inch, setInch] = useState(""), [cm, setCm] = useState("");
   const [sex, setSex] = useState(""), [year, setYear] = useState("");
+  // Body fat is hidden (SPEC.md §14): no field for it here. A stored value still goes back unchanged.
   const [weight, setWeight] = useState(""), [fat, setFat] = useState("");
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -59,7 +59,6 @@ export default function PersonalPlan({ profile, unit, today, onSaved }: {
   const facts = [
     a.weightKg !== null && `${trim(kgTo(a.weightKg, unit), 1)} ${unit}`,
     height,
-    a.bodyFatPct !== null && `${trim(a.bodyFatPct, 1)}% body fat${r.fatBand ? ` (${BAND[r.fatBand]})` : ""}`,
     age !== null && `${age} years old`,
     r.bmi !== null && `BMI ${r.bmi}`,
     r.ffmi !== null && `FFMI ${r.ffmi}`,
@@ -87,7 +86,6 @@ export default function PersonalPlan({ profile, unit, today, onSaved }: {
               <div className="form-group"><label className="form-label" htmlFor="pp-cm">Height (cm)</label><input id="pp-cm" className="form-input" inputMode="decimal" value={cm} onChange={e => setCm(e.target.value)} /></div>
             )}
             <div className="form-group"><label className="form-label" htmlFor="pp-w">Weight ({unit})</label><input id="pp-w" className="form-input" inputMode="decimal" value={weight} onChange={e => setWeight(e.target.value)} /></div>
-            <div className="form-group"><label className="form-label" htmlFor="pp-bf">Body fat %</label><input id="pp-bf" className="form-input" inputMode="decimal" placeholder="Optional" value={fat} onChange={e => setFat(e.target.value)} /></div>
             <div className="form-group"><label className="form-label" htmlFor="pp-y">Birth year</label><input id="pp-y" className="form-input" inputMode="numeric" placeholder="Optional" value={year} onChange={e => setYear(e.target.value)} /></div>
             <div className="form-group">
               <label className="form-label" htmlFor="pp-sex">Sex</label>
@@ -96,7 +94,7 @@ export default function PersonalPlan({ profile, unit, today, onSaved }: {
               </select>
             </div>
           </div>
-          <p className="form-hint">Weight and body fat go in your body log for today when they change. Sex is only used to read your body fat.</p>
+          <p className="form-hint">Weight goes in your body log for today when it changes.</p>
           {err && <p className="form-error">{err}</p>}
           <button className="btn-secondary" disabled={busy}>{busy ? "Saving…" : "Save and update the plan"}</button>
         </form>

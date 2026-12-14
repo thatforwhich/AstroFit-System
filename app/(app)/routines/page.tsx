@@ -27,7 +27,7 @@ export default function RoutinesPage() {
     catch (e) { setErr((e as Error).message); }
   }
   async function create() {
-    const r = await api<{ id: number }>("/api/routines", { body: { name: "New routine", blocks: [] } });
+    const r = await api<{ id: number }>("/api/routines", { body: { name: "New loadout", blocks: [] } });
     router.push(`/routines/${r.id}`);
   }
 
@@ -54,7 +54,7 @@ export default function RoutinesPage() {
   return (
     <div className="page page-narrow">
       <div className="dash-header">
-        <div><h1 className="dash-title">Routines</h1><p className="dash-subtitle">Reusable workouts — lifts, cardio, or both</p></div>
+        <div><h1 className="dash-title">Loadouts</h1></div>
         <button className="btn-primary" onClick={create}>+ New</button>
       </div>
       {err && <p className="form-error">{err}</p>}
@@ -62,8 +62,8 @@ export default function RoutinesPage() {
         <>
           {mine.length === 0 && prog.length === 0 && (
             <div className="empty-state">
-              <div className="empty-state-title">No routines yet</div>
-              <div className="empty-state-desc">Make one here, save a finished workout as a routine, or let the builder make a program.</div>
+              <div className="empty-state-title">No loadouts yet</div>
+              <div className="empty-state-desc">Make one here, save a finished workout as a loadout, or let the builder make a program.</div>
               <Link href="/builder" className="btn-secondary">Open builder</Link>
             </div>
           )}
