@@ -2,8 +2,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { api, useApi } from "@/lib/client";
+import { playSound } from "@/lib/sound";
 import type { systemView } from "@/lib/system/service";
-import { SystemPopups } from "./Popups";
+import { isFanfareKind, SystemPopups } from "./Popups";
 
 // The System: a status window over AstroFit's own history. Everything here is derived on the
 // server (lib/system/service.ts); this page only shows it and sends config and quick-log requests.
@@ -43,10 +44,11 @@ function Bar({ value, max, tone = "blue" }: { value: number; max: number; tone?:
   return <div className={`sys-bar sys-bar-${tone}`}><div style={{ width: `${pct}%` }} /></div>;
 }
 
-function Window({ title, tone, children, right }: { title: string; tone?: "red" | "gold"; children: React.ReactNode; right?: React.ReactNode }) {
+// `id` and `headId` are link targets: /system#daily (Train sheet) and /system#quests (Quests tab).
+function Window({ title, tone, children, right, id, headId }: { title: string; tone?: "red" | "gold"; children: React.ReactNode; right?: React.ReactNode; id?: string; headId?: string }) {
   return (
-    <section className={`sys-window ${tone ? `sys-window-${tone}` : ""}`}>
-      <header className="sys-window-head"><span>{title}</span>{right}</header>
+    <section id={id} className={`sys-window ${tone ? `sys-window-${tone}` : ""}`}>
+      <header id={headId} className="sys-window-head"><span>{title}</span>{right}</header>
       {children}
     </section>
   );
@@ -65,6 +67,17 @@ export default function SystemPage() {
     setErr("");
     try { setData(await api<View>(url, { method, body })); }
     catch (e) { setErr((e as Error).message); }
+  }
+
+  // A quick-log that clears the daily quest tolls, unless a level-up window (louder) comes with it.
+  async function quickLog(b: Record<Part, number>) {
+    setErr("");
+    const before = data?.configured ? data.daily.status : null;
+    try {
+      const v = await api<View>("/api/system/quick-log", { method: "POST", body: b });
+      setData(v);
+      if (v.configured && before !== "cleared" && v.daily.status === "cleared" && !v.popups.some(p => isFanfareKind(p.kind))) playSound("quest");
+    } catch (e) { setErr((e as Error).message); }
   }
 
   if (error) return <div className="page"><div className="sys-error">{error}</div></div>;
@@ -87,7 +100,7 @@ export default function SystemPage() {
       )}
       {data.paused && <Window title="Paused"><p className="sys-line">Today is a declared pause. No XP, penalties or decay.</p></Window>}
       {data.penalty && <Penalty data={data} />}
-      <Daily data={data} onLog={b => send("/api/system/quick-log", "POST", b)} />
+      <Daily data={data} onLog={quickLog} />
       <Plan data={data} />
       <Weekly data={data} />
       <Trials data={data} />
@@ -153,7 +166,7 @@ function Status({ data }: { data: Ready }) {
 function Penalty({ data }: { data: Ready }) {
   const p = data.penalty!;
   return (
-    <Window title="Penalty quest" tone="red" right={<span className={`sys-chip ${p.status === "cleared" ? "sys-chip-ok" : "sys-chip-red"}`}>{p.status === "cleared" ? "Cleared" : "Active"}</span>}>
+    <Window id="quests" title="Penalty quest" tone="red" right={<span className={`sys-chip ${p.status === "cleared" ? "sys-chip-ok" : "sys-chip-red"}`}>{p.status === "cleared" ? "Cleared" : "Active"}</span>}>
       <p className="sys-line">Yesterday&apos;s daily ({p.missedDay}) was not cleared. Finish this by midnight or lose XP and your streak.</p>
       <div className="sys-quest-rows">
         {PARTS.map(({ id, label }) => (
@@ -190,7 +203,7 @@ function Daily({ data, onLog }: { data: Ready; onLog: (b: Record<Part, number>) 
   }
 
   return (
-    <Window title="Daily quest: body conditioning" right={<span className={`sys-chip ${d.status === "cleared" ? "sys-chip-ok" : ""}`}>{statusText[d.status] ?? d.status}</span>}>
+    <Window id="daily" headId={data.penalty ? undefined : "quests"} title="Daily quest: body conditioning" right={<span className={`sys-chip ${d.status === "cleared" ? "sys-chip-ok" : ""}`}>{statusText[d.status] ?? d.status}</span>}>
       <div className="sys-quest-rows">
         {PARTS.map(({ id, label }) => (
           <div key={id} className="sys-quest-row">
