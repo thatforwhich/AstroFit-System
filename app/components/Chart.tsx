@@ -19,7 +19,7 @@ function niceTicks(min: number, max: number, n = 4) {
 const shortDate = (iso: string) => new Date(iso.length === 10 ? iso + "T12:00:00" : iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 
 /** Line chart (or bars with kind="bar") with a tap/hover readout. */
-export default function Chart({ points, fmt = v => String(Math.round(v)), kind = "line", color = "var(--primary-light)", width = 600, height = 180, label }: {
+export default function Chart({ points, fmt = v => String(Math.round(v)), kind = "line", color = "var(--arcane)", width = 600, height = 180, label }: {
   points: Pt[]; fmt?: (v: number) => string; kind?: "line" | "bar"; color?: string; width?: number; height?: number; label?: (p: Pt) => string;
 }) {
   const [hi, setHi] = useState<number | null>(null);
@@ -52,7 +52,7 @@ export default function Chart({ points, fmt = v => String(Math.round(v)), kind =
       <svg className="chart-svg" viewBox={`0 0 ${W} ${H}`} onPointerMove={onMove} onPointerLeave={() => setHi(null)}>
         <defs>
           <linearGradient id={gid} x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0" stopColor={color} stopOpacity="0.28" />
+            <stop offset="0" stopColor={color} stopOpacity="0.16" />
             <stop offset="1" stopColor={color} stopOpacity="0" />
           </linearGradient>
         </defs>
@@ -68,14 +68,14 @@ export default function Chart({ points, fmt = v => String(Math.round(v)), kind =
         {kind === "line" ? (
           <>
             <path d={area} fill={`url(#${gid})`} />
-            <path d={path} fill="none" stroke={color} strokeWidth="2.2" strokeLinejoin="round" style={{ filter: `drop-shadow(0 0 4px ${color})` }} />
-            {points.map((p, i) => <circle key={i} cx={xAt(i)} cy={yAt(p.y)} r={i === sel ? 4.5 : n > 40 ? 0 : 2.5} fill={i === sel ? "var(--accent-cyan)" : color} />)}
+            <path d={path} fill="none" stroke={color} strokeWidth="2.2" strokeLinejoin="round" />
+            {points.map((p, i) => <circle key={i} cx={xAt(i)} cy={yAt(p.y)} r={i === sel ? 4.5 : n > 40 ? 0 : 2.5} fill={i === sel ? "var(--text)" : color} />)}
           </>
         ) : points.map((p, i) => (
           <rect key={i} x={xAt(i) - bw / 2} y={yAt(p.y)} width={bw} height={Math.max(0, H - B - yAt(p.y))} rx="2"
-            fill={i === sel ? "var(--accent-cyan)" : color} opacity={i === sel ? 1 : 0.75} />
+            fill={color} opacity={i === sel ? 1 : 0.55} />
         ))}
-        {hi != null && <line x1={xAt(sel)} x2={xAt(sel)} y1={T} y2={H - B} stroke="var(--accent-cyan)" strokeOpacity="0.35" />}
+        {hi != null && <line x1={xAt(sel)} x2={xAt(sel)} y1={T} y2={H - B} stroke="var(--text-muted)" strokeOpacity="0.45" />}
       </svg>
       <div className="chart-tip">{label ? label(points[sel]) : <>{shortDate(points[sel].x)} · <b>{fmt(points[sel].y)}</b></>}</div>
     </div>
