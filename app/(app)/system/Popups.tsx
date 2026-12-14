@@ -70,8 +70,9 @@ export function SystemPopups({ popups, onDone }: { popups: LedgerEntry[]; onDone
 
   return (
     <div className="sys-popup-backdrop sys-popup-host">
+      {isFanfareKind(popup.kind) && <div className="sys-popup-rays" aria-hidden="true" />}
       <div className={`sys-popup ${isPenaltyKind(popup.kind) ? "sys-popup-red" : ""}`} role="dialog" aria-modal="true">
-        <div className="sys-popup-tag">[ SYSTEM ]</div>
+        <div className="sys-popup-tag">The System</div>
         <div className="sys-popup-title">{popupTitle(popup)}</div>
         <p>{popupBody(popup)}</p>
         <div className="sys-popup-meta">{popup.day}{popups.length > 1 ? ` · ${idx + 1}/${popups.length}` : ""}</div>

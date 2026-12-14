@@ -318,7 +318,8 @@ function revealHash(hash: string): () => void {
 
 // Shell-only icons, drawn in the same 24px stroke style as app/components/Icon.
 const GLYPHS: Record<string, React.ReactNode> = {
-  home: <><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9v12h5v-6h4v6h5V9" /></>,
+  // Home is the keep: a tower with battlements and an arched door.
+  home: <><path d="M4 9h16V4h-3v2.5h-3V4h-4v2.5H7V4H4z" /><path d="M5 9v12h14V9" /><path d="M10 21v-4a2 2 0 0 1 4 0v4" /></>,
   scroll: <><rect x="3.5" y="3" width="17" height="4" rx="2" /><rect x="3.5" y="17" width="17" height="4" rx="2" /><path d="M6 7v10M18 7v10M9 10.5h6M9 13.5h4" /></>,
   calendar: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></>,
   sound: <><path d="M11 5 6 9H3v6h3l5 4z" /><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" /></>,

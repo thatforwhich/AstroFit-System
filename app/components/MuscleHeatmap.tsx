@@ -39,10 +39,10 @@ const OUTLINE = "M50 6 a8 8 0 1 1 -0.01 0 Z M42 24 L58 24 L60 30 L70 34 Q78 38 7
 export function heatColor(sets: number) {
   if (!sets) return "var(--surface-3)";
   // One hue (arcane) getting brighter with more sets.
-  if (sets < 4) return "rgba(166, 108, 255, 0.22)";
-  if (sets < 8) return "rgba(166, 108, 255, 0.42)";
-  if (sets < 12) return "rgba(166, 108, 255, 0.66)";
-  if (sets < 18) return "rgba(166, 108, 255, 0.92)";
+  if (sets < 4) return "rgba(76, 198, 192, 0.22)";
+  if (sets < 8) return "rgba(76, 198, 192, 0.42)";
+  if (sets < 12) return "rgba(76, 198, 192, 0.66)";
+  if (sets < 18) return "rgba(76, 198, 192, 0.92)";
   return "#d4b8ff";
 }
 

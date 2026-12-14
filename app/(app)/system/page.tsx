@@ -39,9 +39,10 @@ const STAT_HINTS: Record<string, string> = {
   STR: "Relative strength", VIT: "Consistency", END: "Work capacity", INT: "Training smarts", SEN: "Self-awareness",
 };
 
-function Bar({ value, max, tone = "blue" }: { value: number; max: number; tone?: "blue" | "red" | "gold" }) {
+// A full bar is earned and lights up gold (`is-full`); the XP bar is the big one.
+function Bar({ value, max, tone = "blue" }: { value: number; max: number; tone?: "blue" | "red" | "xp" }) {
   const pct = max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 0;
-  return <div className={`sys-bar sys-bar-${tone}`}><div style={{ width: `${pct}%` }} /></div>;
+  return <div className={`sys-bar sys-bar-${tone}${pct >= 100 ? " is-full" : ""}`}><div style={{ width: `${pct}%` }} /></div>;
 }
 
 // `id` and `headId` are link targets: /system#daily (Train sheet) and /system#quests (Quests tab).
@@ -117,7 +118,7 @@ function Awaken({ data, onSubmit, err }: { data: View; onSubmit: (b: unknown) =>
     <div className="page page-narrow sys-page">
       <Window title="System">
         <div className="sys-awaken">
-          <div className="sys-popup-tag">[ SYSTEM ]</div>
+          <div className="sys-popup-tag">The System</div>
           <p className="sys-line">A player candidate has been detected.</p>
           <p className="sys-muted">
             The System reads what you log here and turns it into daily and weekly quests, XP, levels and ranks.
@@ -144,11 +145,11 @@ function Status({ data }: { data: Ready }) {
       <div className="sys-status">
         <div className="sys-level"><span className="sys-label">Level</span><b>{s.level}</b></div>
         <div className={`sys-rank sys-rank-${s.rank}`}><span className="sys-label">Rank</span><b>{s.rank}</b></div>
-        <div className="sys-level"><span className="sys-label">Streak</span><b>{s.streak}</b></div>
+        <div className={`sys-streak${s.streak > 0 ? " is-lit" : ""}`}><span className="sys-label">Streak</span><b>{s.streak}</b></div>
       </div>
       <div className="sys-xp">
-        <Bar value={s.xpIntoLevel} max={span} tone="gold" />
-        <div className="sys-xp-text"><span>XP {s.xpIntoLevel.toLocaleString()} / {span.toLocaleString()}</span><span>{s.totalXp.toLocaleString()} total</span></div>
+        <Bar value={s.xpIntoLevel} max={span} tone="xp" />
+        <div className="sys-xp-text"><span><b>{s.xpIntoLevel.toLocaleString()}</b> / {span.toLocaleString()} XP</span><span>{s.totalXp.toLocaleString()} total</span></div>
       </div>
       <div className="sys-stats">
         {Object.entries(data.stats).map(([k, v]) => (
@@ -166,7 +167,7 @@ function Status({ data }: { data: Ready }) {
 function Penalty({ data }: { data: Ready }) {
   const p = data.penalty!;
   return (
-    <Window id="quests" title="Penalty quest" tone="red" right={<span className={`sys-chip ${p.status === "cleared" ? "sys-chip-ok" : "sys-chip-red"}`}>{p.status === "cleared" ? "Cleared" : "Active"}</span>}>
+    <Window id="quests" title="Penalty quest" tone={p.status === "cleared" ? "gold" : "red"} right={<span className={`sys-chip ${p.status === "cleared" ? "sys-chip-ok" : "sys-chip-red"}`}>{p.status === "cleared" ? "Cleared" : "Active"}</span>}>
       <p className="sys-line">Yesterday&apos;s daily ({p.missedDay}) was not cleared. Finish this by midnight or lose XP and your streak.</p>
       <div className="sys-quest-rows">
         {PARTS.map(({ id, label }) => (
@@ -203,7 +204,7 @@ function Daily({ data, onLog }: { data: Ready; onLog: (b: Record<Part, number>) 
   }
 
   return (
-    <Window id="daily" headId={data.penalty ? undefined : "quests"} title="Daily quest: body conditioning" right={<span className={`sys-chip ${d.status === "cleared" ? "sys-chip-ok" : ""}`}>{statusText[d.status] ?? d.status}</span>}>
+    <Window id="daily" headId={data.penalty ? undefined : "quests"} tone={d.status === "cleared" ? "gold" : undefined} title="Daily quest: body conditioning" right={<span className={`sys-chip ${d.status === "cleared" ? "sys-chip-ok" : ""}`}>{statusText[d.status] ?? d.status}</span>}>
       <div className="sys-quest-rows">
         {PARTS.map(({ id, label }) => (
           <div key={id} className="sys-quest-row">
