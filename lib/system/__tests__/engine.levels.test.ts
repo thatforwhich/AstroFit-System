@@ -14,7 +14,7 @@ function clearedDays(start: string, n: number) {
 describe("XP and levels (SPEC §7)", () => {
   it("starts at level 1 with 0 XP and rank E", () => {
     const r = runEngine(snap([]), cfg(), "2026-12-01");
-    expect(r.state).toEqual({ totalXp: 0, level: 1, xpIntoLevel: 0, xpToNext: 150, levelStartXp: 0, nextLevelXp: 150, rank: "E" });
+    expect(r.state).toEqual({ totalXp: 0, level: 1, xpIntoLevel: 0, xpToNext: 150, levelStartXp: 0, nextLevelXp: 150, rank: "E", streak: 0 });
     expect(r.today.rank).toBe("E");
     expect(r.today.targets).toEqual(RULES.dailyTargets.E);
   });
@@ -28,13 +28,15 @@ describe("XP and levels (SPEC §7)", () => {
   });
 
   it("a weigh-in can be what tips you over a level", () => {
-    // 100 (daily) + 10 (weigh-in) + 40 more needed: 4 weigh-ins over 4 days = 140; the 5th day's daily crosses 150.
-    const r = runEngine(snap(clearedDays("2026-12-01", 1), ["2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05"]), cfg(), "2026-12-05");
+    // 100 (daily) + 4 weigh-ins = 140, and the 5th crosses 150. At most 2 weigh-ins per week, so
+    // "Know your body" (3 in a week, SPEC §5) never adds to it.
+    const weighIns = ["2026-12-05", "2026-12-06", "2026-12-07", "2026-12-08"];
+    const r = runEngine(snap(clearedDays("2026-12-01", 1), weighIns), cfg(), "2026-12-14");
     expect(r.state.totalXp).toBe(140);
     expect(r.state.level).toBe(1);
-    const r2 = runEngine(snap(clearedDays("2026-12-01", 1), ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05"]), cfg(), "2026-12-05");
+    const r2 = runEngine(snap(clearedDays("2026-12-01", 1), [...weighIns, "2026-12-14"]), cfg(), "2026-12-14");
     expect(r2.state.totalXp).toBe(150);
-    expect(r2.ledger.at(-1)).toMatchObject({ kind: "level_up", level: 2, day: "2026-12-05" });
+    expect(r2.ledger.at(-1)).toMatchObject({ kind: "level_up", level: 2, day: "2026-12-14" });
   });
 
   it("one award that crosses several levels logs a level_up for each", () => {
@@ -47,10 +49,12 @@ describe("XP and levels (SPEC §7)", () => {
 
   it("a month of dailies lands where the curve says", () => {
     const r = runEngine(snap(clearedDays("2026-12-01", 31)), cfg(), "2026-12-31");
-    expect(r.state.totalXp).toBe(3100);
-    // T(7) = 2400, T(8) = 3150.
-    expect(r.state.level).toBe(7);
-    expect(r.ledger.filter(e => e.kind === "level_up")).toHaveLength(6);
+    // 31 dailies (3100) + streak bonuses at 7 and 30 days (200 + 1000) + "Seven for seven" in the
+    // three full weeks starting Dec 7, 14 and 21 (900). The week holding the start date can't clear it.
+    expect(r.state.totalXp).toBe(5200);
+    // T(10) = 4950, T(11) = 6000.
+    expect(r.state.level).toBe(10);
+    expect(r.ledger.filter(e => e.kind === "level_up")).toHaveLength(9);
   });
 
   it("ledger entry keys are unique", () => {
