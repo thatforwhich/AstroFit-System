@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import Icon from "@/app/components/Icon";
 import { MeContext, type Me } from "@/app/components/MeContext";
 import { api, useApi } from "@/lib/client";
+import { AppSystemPopups } from "./system/Popups";
 
 const NAV = [
   { href: "/", label: "Today", icon: "today" },
@@ -104,6 +105,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             </Link>
           )}
           {children}
+          <AppSystemPopups />
         </main>
 
         {!inSession && (

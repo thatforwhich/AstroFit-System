@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, useApi } from "@/lib/client";
 import type { systemView } from "@/lib/system/service";
-import type { LedgerEntry } from "@/lib/system/engine";
+import { SystemPopups } from "./Popups";
 
 // The System: a status window over AstroFit's own history. Everything here is derived on the
 // server (lib/system/service.ts); this page only shows it and sends config and quick-log requests.
@@ -38,39 +38,6 @@ const STAT_HINTS: Record<string, string> = {
   STR: "Relative strength", VIT: "Consistency", END: "Work capacity", INT: "Training smarts", SEN: "Self-awareness",
 };
 
-/** Headline for a popup window. Original wording only. */
-function popupTitle(e: LedgerEntry) {
-  switch (e.kind) {
-    case "level_up": return "LEVEL UP";
-    case "rank_up": return "RANK ASCENSION";
-    case "rank_down": case "rank_decay": return "RANK LOST";
-    case "trial_cleared": return "TRIAL COMPLETE";
-    case "comeback": return "RETURN ACKNOWLEDGED";
-    case "decay_warning": return "WARNING";
-    case "daily_missed": return "PENALTY QUEST ISSUED";
-    case "penalty_failed": return "PENALTY APPLIED";
-    case "plan_missed": return "SESSION FORFEITED";
-    default: return "NOTICE";
-  }
-}
-
-function popupBody(e: LedgerEntry) {
-  switch (e.kind) {
-    case "level_up": return `You have reached level ${e.level}. The System records your growth.`;
-    case "rank_up": return `Your rank is now ${e.rank}. New limits apply from tomorrow.`;
-    case "rank_down": case "rank_decay": return `${e.reason}. Return to your quests to recover it.`;
-    case "trial_cleared": return `The rank ${e.rank} trial is complete.`;
-    case "comeback": return `${e.reason}. Your discipline has been noted.`;
-    case "decay_warning": return `${e.reason}. Clear a quest to reset the count.`;
-    case "daily_missed": return "Yesterday's daily quest was left unfinished. Today's quest is heavier. Clear it or lose XP.";
-    case "penalty_failed": return `The penalty quest was not cleared. ${e.xp} XP. Your streak is broken.`;
-    case "plan_missed": return `A planned session was not done in time. ${e.xp} XP.`;
-    default: return e.reason;
-  }
-}
-
-const isPenaltyKind = (k: string) => ["rank_down", "rank_decay", "decay_warning", "daily_missed", "penalty_failed", "plan_missed"].includes(k);
-
 function Bar({ value, max, tone = "blue" }: { value: number; max: number; tone?: "blue" | "red" | "gold" }) {
   const pct = max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 0;
   return <div className={`sys-bar sys-bar-${tone}`}><div style={{ width: `${pct}%` }} /></div>;
@@ -92,12 +59,11 @@ function fmtAmount(n: number, part: Part) {
 export default function SystemPage() {
   const [offset, setOffset] = useState(0);
   const { data, error, reload, setData } = useApi<View>(`/api/system?offset=${offset}`);
-  const [popupIdx, setPopupIdx] = useState(0);
   const [err, setErr] = useState("");
 
   async function send(url: string, method: string, body: unknown) {
     setErr("");
-    try { setData(await api<View>(url, { method, body })); setPopupIdx(0); }
+    try { setData(await api<View>(url, { method, body })); }
     catch (e) { setErr((e as Error).message); }
   }
 
@@ -107,29 +73,9 @@ export default function SystemPage() {
     return <Awaken data={data} onSubmit={b => send("/api/system/config", "PUT", b)} err={err} />;
   }
 
-  const popups = data.popups;
-  const popup = popups[popupIdx];
-  async function ack() {
-    if (popupIdx + 1 < popups.length) return setPopupIdx(popupIdx + 1);
-    // The last one: also clears older unseen ones beyond the popup limit.
-    await api("/api/system/seen", { body: { keys: popups.map(p => p.key), all: true } }).catch(() => {});
-    setPopupIdx(0);
-    reload();
-  }
-
   return (
     <div className="page sys-page">
-      {popup && (
-        <div className="sys-popup-backdrop">
-          <div className={`sys-popup ${isPenaltyKind(popup.kind) ? "sys-popup-red" : ""}`} role="dialog" aria-modal="true">
-            <div className="sys-popup-tag">[ SYSTEM ]</div>
-            <div className="sys-popup-title">{popupTitle(popup)}</div>
-            <p>{popupBody(popup)}</p>
-            <div className="sys-popup-meta">{popup.day}{popups.length > 1 ? ` · ${popupIdx + 1}/${popups.length}` : ""}</div>
-            <button className="sys-btn" onClick={ack}>Acknowledge</button>
-          </div>
-        </div>
-      )}
+      <SystemPopups popups={data.popups} onDone={reload} />
 
       {err && <div className="sys-error">{err}</div>}
 
