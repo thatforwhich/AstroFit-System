@@ -7,8 +7,9 @@ import { useMe } from "@/app/components/MeContext";
 import { api, fmtDate, localDay, parseNum, useApi } from "@/lib/client";
 import { fmtWeight, kgTo, toKg } from "@/lib/units";
 
-// Body fat and tape measurements are hidden (SPEC.md §14), not gone: entries can still hold them,
-// and this page never sends them, so saving or deleting a weigh-in leaves them as they are.
+// Body fat and tape measurements are hidden (SPEC.md §14), not gone: entries can still hold them.
+// Saving a weigh-in never sends them, so it leaves them as they are; deleting one deletes the
+// whole entry, hidden values included.
 type Entry = { id: number; date: string; weightKg: number | null; notes: string | null };
 type Form = { weight: string; notes: string };
 

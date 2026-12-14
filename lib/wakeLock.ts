@@ -80,8 +80,15 @@ export function holdScreenOn(env: WakeLockEnv | null = browserEnv()): () => void
     if (s && (stopped || hiddenMeanwhile)) letGo(s);
     else if (s) {
       sentinel = s;
-      // Older browsers have no `released`; the event covers them.
-      try { s.addEventListener?.("release", () => { if (sentinel === s) sentinel = null; }); } catch { /* ignore */ }
+      // The browser let go on its own (older browsers have no `released`, so this is how they say
+      // it). While the page is still on screen, ask again straight away; once hidden, ask() waits.
+      try {
+        s.addEventListener?.("release", () => {
+          if (sentinel !== s) return; // we let go ourselves (hidden or stopped)
+          sentinel = null;
+          ask();
+        });
+      } catch { /* ignore */ }
     }
     // Shown again while the request was out: ask afresh (nothing happens while still hidden).
     if (hiddenMeanwhile) ask();

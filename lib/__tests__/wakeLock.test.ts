@@ -111,7 +111,10 @@ describe("keep the screen on: holdScreenOn", () => {
     const b = fakeBrowser();
     const stop = holdScreenOn(b.env);
     await flush();
-    b.sentinels[0].drop(); // screen off or another app: the browser drops it
+    // Screen off or another app, in the browser's order: the page counts as hidden, the lock is
+    // dropped, then the page hears about it.
+    b.document.visibilityState = "hidden";
+    b.sentinels[0].drop();
     b.document.show("hidden");
     await flush();
     expect(b.request).toHaveBeenCalledTimes(1);
@@ -244,6 +247,18 @@ describe("keep the screen on: holdScreenOn", () => {
     await flush();
     expect(request).toHaveBeenCalledTimes(2);
     stop();
+  });
+
+  it("asks again at once when the browser lets go while the page stays on screen", async () => {
+    const b = fakeBrowser();
+    const stop = holdScreenOn(b.env);
+    await flush();
+    b.sentinels[0].drop(); // battery saver, a system dialog…
+    await flush();
+    expect(b.request).toHaveBeenCalledTimes(2);
+    stop();
+    expect(b.sentinels[1].release).toHaveBeenCalledTimes(1);
+    expect(b.request).toHaveBeenCalledTimes(2); // letting go ourselves never asks again
   });
 
   it("notices a release through the event when the browser has no `released`", async () => {
