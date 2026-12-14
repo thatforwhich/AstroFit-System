@@ -139,6 +139,12 @@ describe("daily quest: start date, today and misses (SPEC §2)", () => {
     expect(() => runEngine(snap([]), cfg(), "2026-12-1")).toThrow();
     expect(() => runEngine(snap([]), cfg({ startDate: "12/01/2026" }), "2026-12-01")).toThrow();
   });
+
+  it("rejects well-shaped but impossible calendar days", () => {
+    expect(() => runEngine(snap([]), cfg({ startDate: "2026-02-30" }), "2026-03-03")).toThrow(/startDate/);
+    expect(() => runEngine(snap([]), cfg({ startDate: "2026-02-01" }), "2026-02-31")).toThrow(/today/);
+    expect(() => runEngine(snap([]), cfg({ startDate: "2028-02-29" }), "2028-03-01")).not.toThrow();
+  });
 });
 
 describe("daily quest: weigh-in bonus (SPEC §3)", () => {
@@ -200,6 +206,14 @@ describe("engine purity (SPEC §2)", () => {
     const b = runEngine(s, c, "2026-12-03");
     expect(a).toEqual(b);
     expect(JSON.stringify([s, c])).toBe(before);
+  });
+
+  it("today's targets are a copy, so editing them can't change the rules for later runs", () => {
+    const before = RULES.dailyTargets.E.pushup;
+    const r = runEngine(snap([]), cfg(), "2026-12-01");
+    r.today.targets.pushup = 0;
+    expect(RULES.dailyTargets.E.pushup).toBe(before);
+    expect(runEngine(snap([]), cfg(), "2026-12-01").today.targets.pushup).toBe(before);
   });
 
   it("uses the rules it is given", () => {

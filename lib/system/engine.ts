@@ -67,6 +67,11 @@ export type EngineResult = {
 const ZERO: DailyTotals = { pushup: 0, situp: 0, squat: 0, plank: 0 };
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
+/** A YYYY-MM-DD string that is also a real calendar day (rejects e.g. 2026-02-30). */
+function isDay(s: string) {
+  return DAY_RE.test(s) && addDays(s, 0) === s;
+}
+
 /**
  * Which exercise ids count for each part of the daily quest. Defaults come from the rules
  * (built-ins by name + equipment, plus custom exercises by name); a config override for a
@@ -134,8 +139,8 @@ function rankOn(_day: string): Rank {
 }
 
 export function runEngine(snapshot: Snapshot, config: SystemConfig, today: string, rules: Rules = RULES): EngineResult {
-  if (!DAY_RE.test(today)) throw new Error(`today must be YYYY-MM-DD, got ${today}`);
-  if (!DAY_RE.test(config.startDate)) throw new Error(`startDate must be YYYY-MM-DD, got ${config.startDate}`);
+  if (!isDay(today)) throw new Error(`today must be YYYY-MM-DD, got ${today}`);
+  if (!isDay(config.startDate)) throw new Error(`startDate must be YYYY-MM-DD, got ${config.startDate}`);
   const tz = safeTz(config.tz);
 
   const mapping = resolveDailyMapping(snapshot.exercises, config.dailyMap, rules);
@@ -160,7 +165,7 @@ export function runEngine(snapshot: Snapshot, config: SystemConfig, today: strin
   const todayDaily: DailyDay = {
     day: today,
     rank: todayRank,
-    targets: rules.dailyTargets[todayRank],
+    targets: { ...rules.dailyTargets[todayRank] },
     totals: { ...(totalsByDay.get(today) ?? ZERO) },
     status: !config.enabled ? "disabled" : today < config.startDate ? "not_started" : "open",
   };
