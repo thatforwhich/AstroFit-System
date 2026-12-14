@@ -1,7 +1,7 @@
 // The System's rules: every number the engine uses. SPEC.md says what they mean.
 // Changing any value here means bumping RULES_VERSION so cached state is recomputed.
 
-export const RULES_VERSION = 1;
+export const RULES_VERSION = 2;
 
 export type Rank = "E" | "D" | "C" | "B" | "A" | "S";
 export const RANKS: readonly Rank[] = ["E", "D", "C", "B", "A", "S"];
@@ -57,11 +57,66 @@ export function levelForXp(xp: number): number {
   return n;
 }
 
+/** SPEC §4: plan quests on training days. */
+export const PLAN_XP = {
+  showUp: 150,
+  fullVolume: 50,
+  /** Per exercise whose top working set beats the last session of it. */
+  beatLastTime: 25,
+  beatLastTimeMax: 100,
+  /** Per exercise with a new e1RM record. */
+  record: 50,
+  recordMax: 150,
+};
+/** SPEC §4: a planned session done this many local days late still clears "Show up". */
+export const MAKEUP_DAYS = 1;
+
+/** SPEC §5: the wildcard weekly quest, rotating by ISO week number (week mod 4 picks the index). */
+export type Wildcard = "record" | "volume" | "rpe" | "extra";
+export const WILDCARDS: readonly Wildcard[] = ["record", "volume", "rpe", "extra"];
+
+/** SPEC §5: weekly quests. */
+export const WEEKLY_XP = {
+  attendance: 300,
+  sevenForSeven: 300,
+  knowYourBody: 150,
+  wildcard: 200,
+  cleanSweep: 200,
+};
+/** SPEC §5: "Know your body" needs this many weigh-in days in the week. */
+export const WEEKLY_WEIGH_INS = 3;
+/** SPEC §5: the volume wildcard needs this many times the last 4 weeks' average working sets. */
+export const WILDCARD_VOLUME_FACTOR = 1.1;
+export const WILDCARD_VOLUME_WEEKS = 4;
+
+/** SPEC §5: daily-quest streak bonuses. Fixed milestones, then `every` days after the last one. */
+export const STREAK_BONUS = {
+  milestones: [{ days: 7, xp: 200 }, { days: 30, xp: 1000 }] as { days: number; xp: number }[],
+  every: 30,
+  everyXp: 1000,
+};
+
+/** XP for a streak reaching `days`, or 0 if that length isn't a bonus. */
+export function streakBonusXp(days: number, b: typeof STREAK_BONUS = STREAK_BONUS): number {
+  const hit = b.milestones.find(m => m.days === days);
+  if (hit) return hit.xp;
+  const last = Math.max(...b.milestones.map(m => m.days));
+  return days > last && (days - last) % b.every === 0 ? b.everyXp : 0;
+}
+
 export const RULES = {
   version: RULES_VERSION,
   dailyTargets: DAILY_TARGETS,
   dailyClearXp: DAILY_CLEAR_XP,
   weighInXp: WEIGH_IN_XP,
   dailyDefaults: DAILY_DEFAULT_EXERCISES,
+  plan: PLAN_XP,
+  makeupDays: MAKEUP_DAYS,
+  wildcards: WILDCARDS,
+  weekly: WEEKLY_XP,
+  weeklyWeighIns: WEEKLY_WEIGH_INS,
+  wildcardVolumeFactor: WILDCARD_VOLUME_FACTOR,
+  wildcardVolumeWeeks: WILDCARD_VOLUME_WEEKS,
+  streakBonus: STREAK_BONUS,
 };
 export type Rules = typeof RULES;

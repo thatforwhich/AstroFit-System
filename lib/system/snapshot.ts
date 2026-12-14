@@ -11,6 +11,8 @@ export type SnapshotExercise = {
   isBuiltin: boolean;
   /** Owner of a custom exercise; null for built-ins. */
   createdBy: number | null;
+  /** How the exercise is logged, e.g. "weight_reps". Records only count weight_reps exercises. */
+  logType: string;
 };
 
 export type SetKind = "normal" | "warmup" | "drop" | "failure";
@@ -46,19 +48,38 @@ export type SnapshotBodyEntry = {
   weightKg: number | null;
 };
 
+export type SnapshotRoutine = {
+  id: number;
+  name: string;
+  /** Prescribed working sets: the sum of `sets_count` over the routine's lift blocks. */
+  liftSets: number;
+};
+
+export type SnapshotProgram = {
+  id: number;
+  /** UTC ISO timestamp the program was created. */
+  createdAt: string;
+  /** Weekday 0 = Sunday … 6 = Saturday (JavaScript `getDay()`, as upstream's Today page uses). */
+  days: { weekday: number; routineId: number }[];
+};
+
 export type Snapshot = {
   userId: number;
   exercises: SnapshotExercise[];
   sessions: SnapshotSession[];
   bodyEntries: SnapshotBodyEntry[];
+  /** The user's active program, picked the way upstream's Today page does; null if none. */
+  activeProgram: SnapshotProgram | null;
+  /** The user's routines, for prescribed sets. */
+  routines: SnapshotRoutine[];
 };
 
 export function loadSnapshot(database: Database.Database, userId: number): Snapshot {
   const exercises = (database.prepare(
-    `SELECT id, name, equipment, is_builtin, created_by FROM exercises
+    `SELECT id, name, equipment, is_builtin, created_by, log_type FROM exercises
      WHERE is_builtin = 1 OR created_by = ? ORDER BY id`,
-  ).all(userId) as { id: number; name: string; equipment: string; is_builtin: number; created_by: number | null }[])
-    .map(e => ({ id: e.id, name: e.name, equipment: e.equipment, isBuiltin: e.is_builtin === 1, createdBy: e.created_by }));
+  ).all(userId) as { id: number; name: string; equipment: string; is_builtin: number; created_by: number | null; log_type: string }[])
+    .map(e => ({ id: e.id, name: e.name, equipment: e.equipment, isBuiltin: e.is_builtin === 1, createdBy: e.created_by, logType: e.log_type }));
 
   const sessionRows = database.prepare(
     `SELECT id, routine_id, name, started_at, ended_at, source FROM sessions
@@ -93,5 +114,25 @@ export function loadSnapshot(database: Database.Database, userId: number): Snaps
   ).all(userId) as { id: number; date: string; weight_kg: number | null }[])
     .map(b => ({ id: b.id, date: b.date, weightKg: b.weight_kg }));
 
-  return { userId, exercises, sessions, bodyEntries };
+  const program = database.prepare(
+    `SELECT id, created_at FROM programs WHERE user_id = ? AND active = 1 ORDER BY id DESC LIMIT 1`,
+  ).get(userId) as { id: number; created_at: string } | undefined;
+  const activeProgram: SnapshotProgram | null = program
+    ? {
+      id: program.id,
+      createdAt: program.created_at,
+      days: (database.prepare(`SELECT weekday, routine_id FROM program_days WHERE program_id = ? ORDER BY weekday`)
+        .all(program.id) as { weekday: number; routine_id: number }[])
+        .map(d => ({ weekday: d.weekday, routineId: d.routine_id })),
+    }
+    : null;
+
+  const routines = (database.prepare(
+    `SELECT r.id, r.name, COALESCE(SUM(CASE WHEN rb.kind = 'lift' THEN rb.sets_count END), 0) lift_sets
+     FROM routines r LEFT JOIN routine_blocks rb ON rb.routine_id = r.id
+     WHERE r.user_id = ? GROUP BY r.id ORDER BY r.id`,
+  ).all(userId) as { id: number; name: string; lift_sets: number }[])
+    .map(r => ({ id: r.id, name: r.name, liftSets: r.lift_sets }));
+
+  return { userId, exercises, sessions, bodyEntries, activeProgram, routines };
 }

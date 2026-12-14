@@ -69,6 +69,30 @@ describe("snapshot", () => {
     expect(m.plank).toEqual([builtin("Plank", "bodyweight")]);
   });
 
+  it("reads the active program, its weekdays, routines with prescribed lift sets, and log types", () => {
+    const bench = builtin("Bench Press", "barbell");
+    const r1 = Number(db.prepare("INSERT INTO routines (user_id, name) VALUES (1, 'Push Day')").run().lastInsertRowid);
+    const r2 = Number(db.prepare("INSERT INTO routines (user_id, name) VALUES (1, 'Empty')").run().lastInsertRowid);
+    db.prepare("INSERT INTO routine_blocks (routine_id, kind, exercise_id, sets_count) VALUES (?, 'lift', ?, 3), (?, 'lift', ?, 2), (?, 'cardio', NULL, 1)")
+      .run(r1, bench, r1, bench, r1);
+    const old = Number(db.prepare("INSERT INTO programs (user_id, name, goal, active, created_at) VALUES (1, 'Old', 'strength', 0, '2026-10-01T00:00:00.000Z')").run().lastInsertRowid);
+    const cur = Number(db.prepare("INSERT INTO programs (user_id, name, goal, active, created_at) VALUES (1, 'Current', 'strength', 1, '2026-11-01T09:00:00.000Z')").run().lastInsertRowid);
+    db.prepare("INSERT INTO program_days (program_id, weekday, routine_id) VALUES (?, 1, ?), (?, 4, ?), (?, 2, ?)").run(cur, r1, cur, r2, old, r1);
+    db.prepare("INSERT INTO programs (user_id, name, goal, active) VALUES (2, 'Bob', 'strength', 1)").run();
+
+    const snap = loadSnapshot(db, 1);
+    expect(snap.activeProgram).toEqual({ id: cur, createdAt: "2026-11-01T09:00:00.000Z", days: [{ weekday: 1, routineId: r1 }, { weekday: 4, routineId: r2 }] });
+    expect(snap.routines).toEqual([{ id: r1, name: "Push Day", liftSets: 5 }, { id: r2, name: "Empty", liftSets: 0 }]);
+    expect(snap.exercises.find(e => e.id === bench)?.logType).toBe("weight_reps");
+    expect(snap.exercises.find(e => e.name === "Plank")?.logType).toBe("time");
+    expect(loadSnapshot(db, 2).routines).toEqual([]);
+  });
+
+  it("has no active program when none is active", () => {
+    db.prepare("INSERT INTO programs (user_id, name, goal, active) VALUES (1, 'Off', 'strength', 0)").run();
+    expect(loadSnapshot(db, 1).activeProgram).toBeNull();
+  });
+
   it("end to end: a synthetic daily logged in the DB clears in the engine", () => {
     const s = addSession(1, "2026-12-01T18:00:00Z");
     const at = "2026-12-01T18:10:00Z";
