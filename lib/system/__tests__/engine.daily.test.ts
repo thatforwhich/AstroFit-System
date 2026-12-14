@@ -118,8 +118,11 @@ describe("daily quest: start date, today and misses (SPEC §2)", () => {
   });
 
   it("today is open until it ends; earlier uncleared days are recorded as missed with 0 XP", () => {
+    // M3: Dec 1's miss gives a penalty quest on Dec 2 (not met by an E daily, so it fails; the XP
+    // floor at level 1 makes that 0 XP). Dec 3's penalty quest is today's and still open.
     const r = runEngine(snap([session("2026-12-02T10:00:00Z", eDaily("2026-12-02T10:30:00Z"))]), cfg(), "2026-12-04");
-    expect(kinds(r)).toEqual(["daily_missed:2026-12-01:0", "daily_cleared:2026-12-02:100", "daily_missed:2026-12-03:0"]);
+    expect(kinds(r)).toEqual(["daily_missed:2026-12-01:0", "penalty_failed:2026-12-02:0", "daily_cleared:2026-12-02:100", "daily_missed:2026-12-03:0"]);
+    expect(r.penalty).toMatchObject({ day: "2026-12-04", missedDay: "2026-12-03", status: "open" });
     expect(r.today.status).toBe("open");
   });
 
@@ -172,8 +175,8 @@ describe("daily quest: exercise mapping (SPEC §3)", () => {
   it("a custom 'sit up' matches regardless of case and spacing; built-ins need the exact name and equipment", () => {
     const ex = [
       ...EXERCISES.filter(e => e.id !== EX.sitUp),
-      { id: 200, name: "  SIT UP ", equipment: "other", isBuiltin: false, createdBy: 1, logType: "reps" },
-      { id: 201, name: "Push Up", equipment: "bodyweight", isBuiltin: false, createdBy: 1, logType: "reps" },
+      { id: 200, name: "  SIT UP ", equipment: "other", isBuiltin: false, createdBy: 1, logType: "reps", pattern: null },
+      { id: 201, name: "Push Up", equipment: "bodyweight", isBuiltin: false, createdBy: 1, logType: "reps", pattern: null },
     ];
     const m = resolveDailyMapping(ex);
     expect(m.situp).toEqual([EX.crunch, 200]);

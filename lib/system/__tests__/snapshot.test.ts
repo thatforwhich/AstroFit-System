@@ -85,6 +85,8 @@ describe("snapshot", () => {
     expect(snap.routines).toEqual([{ id: r1, name: "Push Day", liftSets: 5 }, { id: r2, name: "Empty", liftSets: 0 }]);
     expect(snap.exercises.find(e => e.id === bench)?.logType).toBe("weight_reps");
     expect(snap.exercises.find(e => e.name === "Plank")?.logType).toBe("time");
+    expect(snap.exercises.find(e => e.id === bench)?.pattern).toBe("h_push");
+    expect(snap.exercises.find(e => e.id === builtin("Deadlift", "barbell"))?.pattern).toBe("hinge");
     expect(loadSnapshot(db, 2).routines).toEqual([]);
   });
 

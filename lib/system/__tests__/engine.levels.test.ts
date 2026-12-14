@@ -30,11 +30,13 @@ describe("XP and levels (SPEC §7)", () => {
   it("a weigh-in can be what tips you over a level", () => {
     // 100 (daily) + 4 weigh-ins = 140, and the 5th crosses 150. At most 2 weigh-ins per week, so
     // "Know your body" (3 in a week, SPEC §5) never adds to it.
+    // Penalty losses are switched off here so the missed dailies don't take XP back (M3).
     const weighIns = ["2026-12-05", "2026-12-06", "2026-12-07", "2026-12-08"];
-    const r = runEngine(snap(clearedDays("2026-12-01", 1), weighIns), cfg(), "2026-12-14");
+    const rules = { ...RULES, penalty: { ...RULES.penalty, dailyFailXp: 0 } };
+    const r = runEngine(snap(clearedDays("2026-12-01", 1), weighIns), cfg(), "2026-12-14", rules);
     expect(r.state.totalXp).toBe(140);
     expect(r.state.level).toBe(1);
-    const r2 = runEngine(snap(clearedDays("2026-12-01", 1), [...weighIns, "2026-12-14"]), cfg(), "2026-12-14");
+    const r2 = runEngine(snap(clearedDays("2026-12-01", 1), [...weighIns, "2026-12-14"]), cfg(), "2026-12-14", rules);
     expect(r2.state.totalXp).toBe(150);
     expect(r2.ledger.at(-1)).toMatchObject({ kind: "level_up", level: 2, day: "2026-12-14" });
   });
@@ -51,7 +53,11 @@ describe("XP and levels (SPEC §7)", () => {
     const r = runEngine(snap(clearedDays("2026-12-01", 31)), cfg(), "2026-12-31");
     // 31 dailies (3100) + streak bonuses at 7 and 30 days (200 + 1000) + "Seven for seven" in the
     // three full weeks starting Dec 7, 14 and 21 (900). The week holding the start date can't clear it.
-    expect(r.state.totalXp).toBe(5200);
+    // M3: level 10 is reached on Dec 30 with a 30-day streak, which clears the rank D trial, so
+    // Dec 31's daily has rank D targets and the E-sized sets don't clear it (today, still open): 5100.
+    expect(r.state.totalXp).toBe(5100);
+    expect(r.state.rank).toBe("D");
+    expect(r.today).toMatchObject({ rank: "D", status: "open" });
     // T(10) = 4950, T(11) = 6000.
     expect(r.state.level).toBe(10);
     expect(r.ledger.filter(e => e.kind === "level_up")).toHaveLength(9);

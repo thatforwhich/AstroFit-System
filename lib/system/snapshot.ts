@@ -13,6 +13,8 @@ export type SnapshotExercise = {
   createdBy: number | null;
   /** How the exercise is logged, e.g. "weight_reps". Records only count weight_reps exercises. */
   logType: string;
+  /** Movement pattern from the exercise library (e.g. "squat", "h_push"); null if none. */
+  pattern: string | null;
 };
 
 export type SetKind = "normal" | "warmup" | "drop" | "failure";
@@ -76,10 +78,10 @@ export type Snapshot = {
 
 export function loadSnapshot(database: Database.Database, userId: number): Snapshot {
   const exercises = (database.prepare(
-    `SELECT id, name, equipment, is_builtin, created_by, log_type FROM exercises
+    `SELECT id, name, equipment, is_builtin, created_by, log_type, pattern FROM exercises
      WHERE is_builtin = 1 OR created_by = ? ORDER BY id`,
-  ).all(userId) as { id: number; name: string; equipment: string; is_builtin: number; created_by: number | null; log_type: string }[])
-    .map(e => ({ id: e.id, name: e.name, equipment: e.equipment, isBuiltin: e.is_builtin === 1, createdBy: e.created_by, logType: e.log_type }));
+  ).all(userId) as { id: number; name: string; equipment: string; is_builtin: number; created_by: number | null; log_type: string; pattern: string | null }[])
+    .map(e => ({ id: e.id, name: e.name, equipment: e.equipment, isBuiltin: e.is_builtin === 1, createdBy: e.created_by, logType: e.log_type, pattern: e.pattern }));
 
   const sessionRows = database.prepare(
     `SELECT id, routine_id, name, started_at, ended_at, source FROM sessions

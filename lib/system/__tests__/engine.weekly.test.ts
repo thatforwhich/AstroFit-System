@@ -206,7 +206,9 @@ describe("daily streak bonus", () => {
 
   it("today still open doesn't break it; the streak counts through yesterday", () => {
     expect(runEngine(snap(dailies("2026-12-01", 3)), cfg(), "2026-12-04").state.streak).toBe(3);
-    expect(runEngine(snap(dailies("2026-12-01", 3)), cfg(), "2026-12-05").state.streak).toBe(0);
+    // M3: Dec 4 was missed, so Dec 5 has an open penalty quest that can still save the streak.
+    expect(runEngine(snap(dailies("2026-12-01", 3)), cfg(), "2026-12-05").state.streak).toBe(3);
+    expect(runEngine(snap(dailies("2026-12-01", 3)), cfg(), "2026-12-06").state.streak).toBe(0);
   });
 
   it("ledger keys stay unique across a long mixed history", () => {
@@ -216,6 +218,8 @@ describe("daily streak bonus", () => {
     ], ["2026-12-01", "2026-12-02", "2026-12-03"], { activeProgram: program([[1, 10]]) }), cfg({ startDate: "2026-11-01" }), "2027-01-20");
     const keys = r.ledger.map(e => e.key);
     expect(new Set(keys).size).toBe(keys.length);
-    expect(streaks(r)).toEqual(["2026-11-07:200", "2026-11-30:1000", "2026-12-30:1000"]);
+    // M3: level 10 and the rank D trial land on Nov 30, so the E-sized dailies stop clearing from
+    // Dec 1 until rank decays back to E on Dec 29. A new streak starts Dec 30 and hits 7 days on Jan 5.
+    expect(streaks(r)).toEqual(["2026-11-07:200", "2026-11-30:1000", "2027-01-05:200"]);
   });
 });
