@@ -28,7 +28,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   // The open sheet, and the bar button that opened it: focus goes back there on close.
   const [sheet, setSheet] = useState<{ kind: SheetKind; from: HTMLElement } | null>(null);
   const [cardio, setCardio] = useState<number | "pick" | null>(null);
-  const [notice, setNotice] = useState("");
+  // An object, so saving twice in a row restarts the notice's timer.
+  const [notice, setNotice] = useState<{ text: string } | null>(null);
   const [hash, setHash] = useState("");
   const reveal = useRef<() => void>(() => {});
 
@@ -51,7 +52,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!notice) return;
-    const t = window.setTimeout(() => setNotice(""), 3000);
+    const t = window.setTimeout(() => setNotice(null), 3000);
     return () => window.clearTimeout(t);
   }, [notice]);
 
@@ -142,9 +143,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
         {cardio === "pick" && <ActivityPicker onClose={() => setCardio(null)} onPick={id => setCardio(id)} />}
         {typeof cardio === "number" && (
-          <QuickCardio activityTypeId={cardio} onClose={() => setCardio(null)} onSaved={() => { setCardio(null); setNotice("Cardio logged."); }} />
+          <QuickCardio activityTypeId={cardio} onClose={() => setCardio(null)} onSaved={() => { setCardio(null); setNotice({ text: "Cardio logged." }); }} />
         )}
-        <div className="shell-notice" role="status">{notice}</div>
+        <div className="shell-notice" role="status">{notice?.text}</div>
         <AppSystemPopups />
       </div>
     </MeContext.Provider>

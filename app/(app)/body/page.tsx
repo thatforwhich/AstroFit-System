@@ -57,8 +57,8 @@ export default function BodyPage() {
 
   async function remove(en: Entry) {
     if (!confirm(`Delete the entry for ${fmtDate(en.date)}?`)) return;
-    // Clears what this page shows. The server drops the entry once nothing is left in it.
-    try { await api("/api/body", { body: { date: en.date, weightKg: null, notes: null } }); await reload(); }
+    // The whole entry, including values this page no longer shows (tape, body fat).
+    try { await api(`/api/body/${en.id}`, { method: "DELETE" }); await reload(); }
     catch (x) { setErr((x as Error).message); }
   }
 

@@ -8,15 +8,28 @@ const KEY = "astrofit:sound-muted";
 /** Fired on window when the mute setting changes, so every switch on screen stays in sync. */
 export const MUTE_EVENT = "astrofit:sound-muted";
 
+/** The choice made on this page when storage wouldn't keep it (blocked or full): it lasts the visit. */
+let unsaved: boolean | null = null;
+
 export function isMuted(): boolean {
   if (typeof window === "undefined") return true;
+  if (unsaved !== null) return unsaved;
   try { return window.localStorage.getItem(KEY) === "1"; } catch { return false; }
 }
 
+/** Muting also cuts off a sound that is still playing. */
 export function setMuted(muted: boolean): void {
   if (typeof window === "undefined") return;
-  try { window.localStorage.setItem(KEY, muted ? "1" : "0"); } catch { /* private mode: keep going */ }
+  try { window.localStorage.setItem(KEY, muted ? "1" : "0"); unsaved = null; } catch { unsaved = muted; }
+  if (muted) hush();
   window.dispatchEvent(new CustomEvent(MUTE_EVENT, { detail: muted }));
+}
+
+/** Silences everything playing now: every sound goes out through the one limiter. */
+function hush() {
+  const l = limiter;
+  limiter = null; // the next sound builds a fresh one
+  try { l?.disconnect(); } catch { /* ignore */ }
 }
 
 /**
@@ -169,6 +182,7 @@ function levelUp(ac: AudioContext, at: number): number {
   lfo.connect(depth).connect(trem.gain);
   trem.connect(env).connect(out);
   const stop = second + 2.4;
+  const nodes: AudioNode[] = [lfo, depth, trem, env];
   for (const [ratio, gain] of [[4, 1], [5.04, 0.7], [6.01, 0.5], [8.02, 0.3]]) {
     const osc = ac.createOscillator();
     const g = ac.createGain();
@@ -178,9 +192,11 @@ function levelUp(ac: AudioContext, at: number): number {
     osc.connect(g).connect(trem);
     osc.start(second);
     osc.stop(stop);
+    nodes.push(osc, g);
   }
   lfo.start(second);
   lfo.stop(stop);
-  lfo.onended = () => env.disconnect();
+  // Everything stops together: unhook the whole shimmer.
+  lfo.onended = () => nodes.forEach(n => n.disconnect());
   return 3.7;
 }

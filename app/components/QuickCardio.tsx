@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Modal from "./Modal";
 import { useMe } from "./MeContext";
-import { api } from "@/lib/client";
+import { api, parseNum } from "@/lib/client";
 import { parseDuration, toM } from "@/lib/units";
 
 /** Quick cardio entry: one finished cardio session of the given activity type. */
@@ -19,11 +19,15 @@ export default function QuickCardio({ activityTypeId, onClose, onSaved }: { acti
   const [busy, setBusy] = useState(false);
   async function save() {
     const s = parseDuration(dur);
-    if (!s) return setErr("Enter a time like 30:00");
+    if (!s || s < 0) return setErr("Enter a time like 30:00");
+    const distance = parseNum(dist); // "5,2" works too
+    if (dist.trim() && (distance == null || distance < 0)) return setErr("Enter a distance like 5.2");
+    const endsAt = new Date(when);
+    if (!when || Number.isNaN(endsAt.getTime())) return setErr("Pick when you finished");
+    setErr("");
     setBusy(true);
     try {
-      const endsAt = new Date(when);
-      await api("/api/sessions", { body: { cardio: { activityTypeId, durationS: s, distanceM: dist ? toM(Number(dist), me.distanceUnit) : null, startedAt: new Date(endsAt.getTime() - s * 1000).toISOString() } } });
+      await api("/api/sessions", { body: { cardio: { activityTypeId, durationS: s, distanceM: distance != null ? toM(distance, me.distanceUnit) : null, startedAt: new Date(endsAt.getTime() - s * 1000).toISOString() } } });
       onSaved();
     } catch (e) { setErr((e as Error).message); setBusy(false); }
   }

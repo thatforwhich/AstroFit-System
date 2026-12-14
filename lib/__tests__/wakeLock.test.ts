@@ -65,6 +65,26 @@ describe("keep the screen on: the setting", () => {
     vi.stubGlobal("window", { localStorage: { getItem: () => { throw new Error("blocked"); } } });
     expect(keepScreenOn()).toBe(true);
   });
+
+  it("keeps the choice for the rest of the visit when storage can't save it", () => {
+    const win = Object.assign(new EventTarget(), {
+      localStorage: { getItem: () => null, setItem: () => { throw new Error("storage full"); } },
+    });
+    vi.stubGlobal("window", win);
+    setKeepScreenOn(false);
+    expect(keepScreenOn()).toBe(false);
+    setKeepScreenOn(true);
+    expect(keepScreenOn()).toBe(true);
+
+    // Once storage works again, it is the source of truth again.
+    const store = new Map<string, string>();
+    vi.stubGlobal("window", Object.assign(new EventTarget(), {
+      localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); } },
+    }));
+    setKeepScreenOn(false);
+    store.set("astrofit:keep-screen-on", "1"); // changed in another tab
+    expect(keepScreenOn()).toBe(true);
+  });
 });
 
 describe("keep the screen on: holdScreenOn", () => {
@@ -153,6 +173,76 @@ describe("keep the screen on: holdScreenOn", () => {
     document.show("visible");
     await flush();
     expect(request).toHaveBeenCalledTimes(3);
+    stop();
+  });
+
+  it("asks again after the page was hidden, even when the browser never says it let go", async () => {
+    // A lock with neither `released` nor a release event: hiding the page is the only clue.
+    const locks: { release: ReturnType<typeof vi.fn> }[] = [];
+    const request = vi.fn(async () => { const l = { release: vi.fn(async () => {}) }; locks.push(l); return l; });
+    const document = fakeDoc();
+    const stop = holdScreenOn({ wakeLock: { request }, document });
+    await flush();
+    document.show("hidden");
+    expect(locks[0].release).toHaveBeenCalledTimes(1);
+    document.show("visible");
+    await flush();
+    expect(request).toHaveBeenCalledTimes(2);
+    stop();
+    expect(locks[1].release).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks again when the page comes back while a refused request was still out", async () => {
+    let refuse!: (e: Error) => void;
+    const request = vi.fn()
+      .mockImplementationOnce(() => new Promise((_, reject) => { refuse = reject; }))
+      .mockImplementation(async () => new FakeSentinel());
+    const document = fakeDoc();
+    const stop = holdScreenOn({ wakeLock: { request }, document });
+    await flush();
+    document.show("hidden");
+    document.show("visible"); // the first request is still out
+    await flush();
+    expect(request).toHaveBeenCalledTimes(1);
+    refuse(new Error("page was hidden"));
+    await flush();
+    expect(request).toHaveBeenCalledTimes(2);
+    stop();
+  });
+
+  it("swaps a lock granted while the page was hidden for a fresh one", async () => {
+    let grant!: (s: FakeSentinel) => void;
+    const request = vi.fn()
+      .mockImplementationOnce(() => new Promise<FakeSentinel>(r => { grant = r; }))
+      .mockImplementation(async () => new FakeSentinel());
+    const document = fakeDoc();
+    const stop = holdScreenOn({ wakeLock: { request }, document });
+    await flush();
+    document.show("hidden");
+    document.show("visible");
+    const stale = new FakeSentinel();
+    grant(stale);
+    await flush();
+    expect(stale.release).toHaveBeenCalledTimes(1);
+    expect(request).toHaveBeenCalledTimes(2);
+    stop();
+  });
+
+  it("waits for the page to be shown when a request comes back while it is still hidden", async () => {
+    let refuse!: (e: Error) => void;
+    const request = vi.fn()
+      .mockImplementationOnce(() => new Promise((_, reject) => { refuse = reject; }))
+      .mockImplementation(async () => new FakeSentinel());
+    const document = fakeDoc();
+    const stop = holdScreenOn({ wakeLock: { request }, document });
+    await flush();
+    document.show("hidden");
+    refuse(new Error("page is hidden"));
+    await flush();
+    expect(request).toHaveBeenCalledTimes(1);
+    document.show("visible");
+    await flush();
+    expect(request).toHaveBeenCalledTimes(2);
     stop();
   });
 

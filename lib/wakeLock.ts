@@ -17,14 +17,18 @@ export function parseKeepScreenOn(stored: string | null): boolean {
   return stored !== "0";
 }
 
+/** The choice made on this page when storage wouldn't keep it (blocked or full): it lasts the visit. */
+let unsaved: boolean | null = null;
+
 export function keepScreenOn(): boolean {
   if (typeof window === "undefined") return true;
+  if (unsaved !== null) return unsaved;
   try { return parseKeepScreenOn(window.localStorage.getItem(KEY)); } catch { return true; }
 }
 
 export function setKeepScreenOn(on: boolean): void {
   if (typeof window === "undefined") return;
-  try { window.localStorage.setItem(KEY, on ? "1" : "0"); } catch { /* private mode: keep going */ }
+  try { window.localStorage.setItem(KEY, on ? "1" : "0"); unsaved = null; } catch { unsaved = on; }
   window.dispatchEvent(new CustomEvent(KEEP_SCREEN_ON_EVENT, { detail: on }));
 }
 
@@ -55,32 +59,52 @@ function quietly(f: () => Promise<unknown>) {
 
 /**
  * Keeps the screen on until the returned function is called.
- * The browser drops the lock whenever the page is hidden (screen off, another app), so it's asked
- * for again each time the page is visible again.
+ * The browser drops the lock whenever the page is hidden (screen off, another app), so this lets
+ * go of it then too and asks again each time the page is visible again.
  */
 export function holdScreenOn(env: WakeLockEnv | null = browserEnv()): () => void {
   const wakeLock = env?.wakeLock;
   if (!env || !wakeLock) return () => {};
   const doc = env.document;
   let sentinel: Sentinel | null = null;
-  let asking = false;
+  let pending = false; // a request is on its way
+  let stale = false;   // the page was hidden while it was, so what it brings back may be gone already
   let stopped = false;
 
-  const ask = () => {
-    if (stopped || asking || doc.visibilityState !== "visible") return;
+  const letGo = (s: Sentinel | null) => { if (s && s.released !== true) quietly(() => s.release()); };
+
+  const settle = (s: Sentinel | null) => {
+    pending = false;
+    const hiddenMeanwhile = stale;
+    stale = false;
+    if (s && (stopped || hiddenMeanwhile)) letGo(s);
+    else if (s) {
+      sentinel = s;
+      // Older browsers have no `released`; the event covers them.
+      try { s.addEventListener?.("release", () => { if (sentinel === s) sentinel = null; }); } catch { /* ignore */ }
+    }
+    // Shown again while the request was out: ask afresh (nothing happens while still hidden).
+    if (hiddenMeanwhile) ask();
+  };
+
+  const ask = (): void => {
+    if (stopped || pending || doc.visibilityState !== "visible") return;
     if (sentinel && sentinel.released !== true) return;
-    asking = true;
+    pending = true;
     Promise.resolve()
       .then(() => wakeLock.request("screen"))
-      .then(s => {
-        asking = false;
-        if (stopped) return quietly(() => s.release());
-        sentinel = s;
-        // Older browsers have no `released`; the event covers them.
-        try { s.addEventListener?.("release", () => { if (sentinel === s) sentinel = null; }); } catch { /* ignore */ }
-      }, () => { asking = false; }); // refused (battery saver, no HTTPS): try again next time the page is shown
+      // Refused (battery saver, no HTTPS): try again next time the page is shown.
+      .then(settle, () => settle(null));
   };
-  const onVisibility = () => { if (doc.visibilityState === "visible") ask(); };
+
+  const onVisibility = () => {
+    if (doc.visibilityState === "visible") return ask();
+    // Hidden: the browser lets go of the lock, so drop ours rather than wait to be told.
+    const s = sentinel;
+    sentinel = null;
+    letGo(s);
+    if (pending) stale = true;
+  };
 
   doc.addEventListener("visibilitychange", onVisibility);
   ask();
@@ -91,7 +115,7 @@ export function holdScreenOn(env: WakeLockEnv | null = browserEnv()): () => void
     doc.removeEventListener("visibilitychange", onVisibility);
     const s = sentinel;
     sentinel = null;
-    if (s && s.released !== true) quietly(() => s.release());
+    letGo(s);
   };
 }
 
