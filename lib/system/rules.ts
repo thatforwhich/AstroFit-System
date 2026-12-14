@@ -1,7 +1,7 @@
 // The System's rules: every number the engine uses. SPEC.md says what they mean.
 // Changing any value here means bumping RULES_VERSION so cached state is recomputed.
 
-export const RULES_VERSION = 2;
+export const RULES_VERSION = 3;
 
 export type Rank = "E" | "D" | "C" | "B" | "A" | "S";
 export const RANKS: readonly Rank[] = ["E", "D", "C", "B", "A", "S"];
@@ -11,7 +11,7 @@ export type DailyPart = "pushup" | "situp" | "squat" | "plank";
 export const DAILY_PARTS: readonly DailyPart[] = ["pushup", "situp", "squat", "plank"];
 
 export type DailyTargets = Record<DailyPart, number> & {
-  /** S rank adds one weighted variant of the player's choice (§3). Not judged before M3. */
+  /** S rank adds one weighted variant of the player's choice (§3): see SystemConfig.weightedVariant. */
   weightedVariant: boolean;
 };
 
@@ -104,6 +104,71 @@ export function streakBonusXp(days: number, b: typeof STREAK_BONUS = STREAK_BONU
   return days > last && (days - last) % b.every === 0 ? b.everyXp : 0;
 }
 
+/** SPEC §6: penalties. */
+export const PENALTY = {
+  /** The penalty quest is the next day's daily plus this share of each target on top (rounded up). */
+  dailyExtra: 0.5,
+  /** XP lost when the penalty quest isn't cleared. */
+  dailyFailXp: -150,
+  /** XP lost when a planned session's make-up window passes with no session. */
+  planMissedXp: -100,
+  /** Streak saves (a cleared penalty quest keeps the streak) allowed per Monday-start week. */
+  savesPerWeek: 1,
+};
+
+/** SPEC §6.4: rank decay and Comeback. */
+export const DECAY = {
+  /** Inactive days before the warning. */
+  warnDays: 7,
+  /** Every this many inactive days in a row drops one rank tier. */
+  tierDays: 14,
+  /** Comeback: within this many days (rolling, inclusive)… */
+  comebackDays: 7,
+  /** …clear this many dailies… */
+  comebackDailies: 5,
+  /** …and this many planned sessions. */
+  comebackSessions: 2,
+};
+
+/** SPEC §6.5: pause. */
+export const PAUSE = {
+  /** Paused days allowed per calendar quarter. Days beyond this aren't paused. */
+  maxDaysPerQuarter: 14,
+};
+
+/** SPEC §8: the level each rank needs. */
+export const RANK_LEVELS: Record<Rank, number> = { E: 1, D: 10, C: 25, B: 45, A: 70, S: 100 };
+
+/** SPEC §8: rank trials. */
+export const TRIALS = {
+  D: { streakDays: 14 },
+  C: { attendanceWeeks: 4 },
+  B: { e1rmGain: 0.1, patterns: 3 },
+  /** statsSum is a placeholder until M6 sets it. */
+  A: { weeks: 12, attendanceWeeks: 10, statsSum: 350 },
+  /** "6 consecutive months" read as 182 days. */
+  S: { noDecayDays: 182, minStat: 70 },
+};
+
+export type Pattern = "squat" | "hinge" | "h_push" | "v_push" | "h_pull" | "v_pull";
+export const STR_PATTERNS: readonly Pattern[] = ["squat", "hinge", "h_push", "v_push", "h_pull", "v_pull"];
+
+export type StatName = "STR" | "VIT" | "END" | "INT" | "SEN";
+export const STAT_NAMES: readonly StatName[] = ["STR", "VIT", "END", "INT", "SEN"];
+
+/** SPEC §9: stats, rolling window, 0–100. Curves are linear starting points, tuned in M6. */
+export const STATS = {
+  windowDays: 56,
+  /** STR: e1RM ÷ body weight that scores 100 for each pattern. */
+  strStandards: { squat: 2.0, hinge: 2.5, h_push: 1.5, v_push: 1.0, h_pull: 1.5, v_pull: 1.2 } as Record<Pattern, number>,
+  /** END: weekly working sets that score full marks for the volume half. */
+  endWeeklySets: 15,
+  /** INT: share of compared exercises that beat last time that scores 100. */
+  intBeatShare: 0.5,
+  /** SEN: weigh-ins a week that score full marks for the weigh-in half. */
+  senWeighInsPerWeek: 3,
+};
+
 export const RULES = {
   version: RULES_VERSION,
   dailyTargets: DAILY_TARGETS,
@@ -118,5 +183,11 @@ export const RULES = {
   wildcardVolumeFactor: WILDCARD_VOLUME_FACTOR,
   wildcardVolumeWeeks: WILDCARD_VOLUME_WEEKS,
   streakBonus: STREAK_BONUS,
+  penalty: PENALTY,
+  decay: DECAY,
+  pause: PAUSE,
+  rankLevels: RANK_LEVELS,
+  trials: TRIALS,
+  stats: STATS,
 };
 export type Rules = typeof RULES;

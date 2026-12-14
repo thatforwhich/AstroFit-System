@@ -1,20 +1,21 @@
 // Synthetic histories for engine tests. No real data.
 import type { Snapshot, SnapshotExercise, SnapshotProgram, SnapshotRoutine, SnapshotSession, SnapshotSet, SetKind } from "../snapshot";
+import { DAILY_TARGETS, type Rank } from "../rules";
 import type { SystemConfig } from "../engine";
 
 export const EX = { pushup: 1, crunch: 2, squat: 3, plank: 4, bench: 5, barbellSquat: 6, row: 7, ohp: 8, deadlift: 9, sitUp: 100, otherUsersSitUp: 101 } as const;
 
 export const EXERCISES: SnapshotExercise[] = [
-  { id: EX.pushup, name: "Push Up", equipment: "bodyweight", isBuiltin: true, createdBy: null, logType: "reps" },
-  { id: EX.crunch, name: "Crunch", equipment: "bodyweight", isBuiltin: true, createdBy: null, logType: "reps" },
-  { id: EX.squat, name: "Squat", equipment: "bodyweight", isBuiltin: true, createdBy: null, logType: "reps" },
-  { id: EX.plank, name: "Plank", equipment: "bodyweight", isBuiltin: true, createdBy: null, logType: "time" },
-  { id: EX.bench, name: "Bench Press", equipment: "barbell", isBuiltin: true, createdBy: null, logType: "weight_reps" },
-  { id: EX.barbellSquat, name: "Squat", equipment: "barbell", isBuiltin: true, createdBy: null, logType: "weight_reps" },
-  { id: EX.row, name: "Bent Over Row", equipment: "barbell", isBuiltin: true, createdBy: null, logType: "weight_reps" },
-  { id: EX.ohp, name: "Overhead Press", equipment: "barbell", isBuiltin: true, createdBy: null, logType: "weight_reps" },
-  { id: EX.deadlift, name: "Deadlift", equipment: "barbell", isBuiltin: true, createdBy: null, logType: "weight_reps" },
-  { id: EX.sitUp, name: "Sit Up", equipment: "bodyweight", isBuiltin: false, createdBy: 1, logType: "reps" },
+  { id: EX.pushup, name: "Push Up", equipment: "bodyweight", isBuiltin: true, createdBy: null, logType: "reps", pattern: null },
+  { id: EX.crunch, name: "Crunch", equipment: "bodyweight", isBuiltin: true, createdBy: null, logType: "reps", pattern: null },
+  { id: EX.squat, name: "Squat", equipment: "bodyweight", isBuiltin: true, createdBy: null, logType: "reps", pattern: null },
+  { id: EX.plank, name: "Plank", equipment: "bodyweight", isBuiltin: true, createdBy: null, logType: "time", pattern: null },
+  { id: EX.bench, name: "Bench Press", equipment: "barbell", isBuiltin: true, createdBy: null, logType: "weight_reps", pattern: "h_push" },
+  { id: EX.barbellSquat, name: "Squat", equipment: "barbell", isBuiltin: true, createdBy: null, logType: "weight_reps", pattern: "squat" },
+  { id: EX.row, name: "Bent Over Row", equipment: "barbell", isBuiltin: true, createdBy: null, logType: "weight_reps", pattern: "h_pull" },
+  { id: EX.ohp, name: "Overhead Press", equipment: "barbell", isBuiltin: true, createdBy: null, logType: "weight_reps", pattern: "v_push" },
+  { id: EX.deadlift, name: "Deadlift", equipment: "barbell", isBuiltin: true, createdBy: null, logType: "weight_reps", pattern: "hinge" },
+  { id: EX.sitUp, name: "Sit Up", equipment: "bodyweight", isBuiltin: false, createdBy: 1, logType: "reps", pattern: null },
 ];
 
 let nextId = 1;
@@ -72,4 +73,21 @@ export function snap(sessions: SnapshotSession[], bodyDates: string[] = [], extr
 
 export function cfg(over: Partial<SystemConfig> = {}): SystemConfig {
   return { enabled: true, startDate: "2026-12-01", tz: "UTC", ...over };
+}
+
+/** The daily targets of `rank` (times `factor`, rounded up), all done at `at`. */
+export function rankDaily(at: string, rank: Rank, factor = 1): SnapshotSet[] {
+  const t = DAILY_TARGETS[rank];
+  const n = (v: number) => Math.ceil(v * factor);
+  return [set(EX.pushup, n(t.pushup), at), set(EX.crunch, n(t.situp), at), set(EX.squat, n(t.squat), at), set(EX.plank, n(t.plank), at)];
+}
+
+/** One session per day for `n` days from `from`, each holding `sets(at)` at `hourUtc`. */
+export function daily(from: string, n: number, sets: (at: string) => SnapshotSet[] = eDaily, hourUtc = 10): SnapshotSession[] {
+  return Array.from({ length: n }, (_, i) => {
+    const d = new Date(`${from}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + i);
+    const at = `${d.toISOString().slice(0, 10)}T${String(hourUtc).padStart(2, "0")}:00:00Z`;
+    return session(at, sets(at));
+  });
 }

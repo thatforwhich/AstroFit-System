@@ -48,9 +48,22 @@ export function finishedInOrder(snapshot: Snapshot): SnapshotSession[] {
 /** True when `a` started before `b`, which is how "earlier" is defined for comparisons. */
 const before = (a: SnapshotSession, b: SnapshotSession) => a.startedAt < b.startedAt;
 
+/** Best working-set e1RM for an exercise in a session (weight > 0 and reps > 0; warm-ups never count). 0 if none. */
+export function bestE1rm(session: SnapshotSession, exerciseId: number): number {
+  let best = 0;
+  for (const s of session.sets) {
+    if (s.exerciseId !== exerciseId || !isWorking(s)) continue;
+    if (!(s.weightKg && s.weightKg > 0 && s.reps && s.reps > 0)) continue;
+    best = Math.max(best, e1rm(s.weightKg, s.reps));
+  }
+  return best;
+}
+
 export type LiftHistory = {
   /** Exercises in this session whose top working set beats the last earlier session of that exercise. */
   beatLastTime(session: SnapshotSession): number[];
+  /** Exercises in this session that have an earlier session to compare with, and those of them that beat it. Cached per session. */
+  lastTime(session: SnapshotSession): { compared: number[]; beat: number[] };
   /** Exercises with a new e1RM record in this session, as AstroFit's Records define it. */
   records(session: SnapshotSession): number[];
 };
@@ -65,31 +78,34 @@ export function liftHistory(snapshot: Snapshot): LiftHistory {
   const sessions = finishedInOrder(snapshot);
   const weightReps = new Set(snapshot.exercises.filter(e => e.logType === "weight_reps").map(e => e.id));
 
-  const bestE1rm = (session: SnapshotSession, exerciseId: number) => {
-    let best = 0;
-    for (const s of session.sets) {
-      if (s.exerciseId !== exerciseId || !isWorking(s)) continue;
-      if (!(s.weightKg && s.weightKg > 0 && s.reps && s.reps > 0)) continue;
-      best = Math.max(best, e1rm(s.weightKg, s.reps));
+  const cache = new Map<number, { compared: number[]; beat: number[] }>();
+  const lastTime = (session: SnapshotSession) => {
+    const hit = cache.get(session.id);
+    if (hit) return hit;
+    const compared: number[] = [];
+    const beat: number[] = [];
+    for (const ex of exercisesIn(session)) {
+      const now = topSet(session, ex);
+      if (!now) continue;
+      let last: TopSet | null = null;
+      for (const s of sessions) {
+        if (!before(s, session)) break;
+        if (s.id === session.id) continue;
+        last = topSet(s, ex) ?? last;
+      }
+      if (!last) continue;
+      compared.push(ex);
+      if (beats(now, last)) beat.push(ex);
     }
-    return best;
+    const out = { compared, beat };
+    cache.set(session.id, out);
+    return out;
   };
 
   return {
+    lastTime,
     beatLastTime(session) {
-      const out: number[] = [];
-      for (const ex of exercisesIn(session)) {
-        const now = topSet(session, ex);
-        if (!now) continue;
-        let last: TopSet | null = null;
-        for (const s of sessions) {
-          if (!before(s, session)) break;
-          if (s.id === session.id) continue;
-          last = topSet(s, ex) ?? last;
-        }
-        if (last && beats(now, last)) out.push(ex);
-      }
-      return out;
+      return [...lastTime(session).beat];
     },
     records(session) {
       const out: number[] = [];

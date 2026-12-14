@@ -65,9 +65,10 @@ export function matchPlan(snapshot: Snapshot, planned: PlannedDay[], tz: string,
   const finished = snapshot.sessions
     .filter(s => isFinished(s) && s.routineId != null)
     .sort((a, b) => a.startedAt.localeCompare(b.startedAt) || a.id - b.id);
+  const dayOf = new Map(finished.map(s => [s.id, sessionDay(s, tz)]));
   const used = new Set<number>();
   const find = (day: string, routineId: number) =>
-    finished.find(s => !used.has(s.id) && s.routineId === routineId && sessionDay(s, tz) === day);
+    finished.find(s => !used.has(s.id) && s.routineId === routineId && dayOf.get(s.id) === day);
 
   const out: PlanOutcome[] = planned.map(p => ({ ...p, sessionId: null, doneOn: null, madeUp: false }));
   for (const o of out) {
@@ -97,8 +98,8 @@ export function planEvents(
     const session = o.sessionId != null ? sessions.get(o.sessionId) : undefined;
     if (!session || !o.doneOn) {
       const windowEnds = addDays(o.day, rules.makeupDays);
-      // The penalty for a missed planned session arrives in M3; M2 only records the miss.
-      if (windowEnds < today) events.push({ key, day: windowEnds, kind: "plan_missed", xp: 0, reason: `Planned session missed: ${o.routineName}` });
+      // SPEC §6.2: the make-up window passed with no session. Dated the window's last day.
+      if (windowEnds < today) events.push({ key, day: windowEnds, kind: "plan_missed", xp: rules.penalty.planMissedXp, reason: `Planned session missed: ${o.routineName}` });
       continue;
     }
     const day = o.doneOn;
