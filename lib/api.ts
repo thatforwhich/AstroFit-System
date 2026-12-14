@@ -45,10 +45,11 @@ export function sameOrigin(req: NextRequest) {
 
 /**
  * Behind a Cloudflare Tunnel every request arrives from the tunnel, so use the address Cloudflare reports.
+ * Only when TRUST_CF_CONNECTING_IP=true: without Cloudflare in front, any client can send that header.
  * X-Forwarded-For is deliberately not trusted first: a client can set its leftmost entry to dodge rate limits.
  */
 export function clientIp(req: NextRequest) {
-  const cf = req.headers.get("cf-connecting-ip")?.trim();
+  const cf = process.env.TRUST_CF_CONNECTING_IP === "true" ? req.headers.get("cf-connecting-ip")?.trim() : null;
   if (cf) return cf;
   return req.headers.get("x-forwarded-for")?.split(",").pop()?.trim() || "local";
 }
