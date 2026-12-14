@@ -9,6 +9,7 @@ import { api, useApi } from "@/lib/client";
 
 const NAV = [
   { href: "/", label: "Today", icon: "today" },
+  { href: "/system", label: "System", icon: "target" },
   { href: "/history", label: "History", icon: "history" },
   { href: "/food", label: "Food", icon: "food" },
   { href: "/progress", label: "Progress", icon: "progress" },
