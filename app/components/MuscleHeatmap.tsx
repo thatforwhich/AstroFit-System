@@ -38,11 +38,12 @@ const OUTLINE = "M50 6 a8 8 0 1 1 -0.01 0 Z M42 24 L58 24 L60 30 L70 34 Q78 38 7
 
 export function heatColor(sets: number) {
   if (!sets) return "var(--surface-3)";
-  if (sets < 4) return "rgba(168, 85, 247, 0.35)";
-  if (sets < 8) return "rgba(168, 85, 247, 0.65)";
-  if (sets < 12) return "rgba(124, 58, 237, 0.9)";
-  if (sets < 18) return "rgba(34, 211, 238, 0.8)";
-  return "rgba(244, 114, 182, 0.9)";
+  // One hue (arcane) getting brighter with more sets.
+  if (sets < 4) return "rgba(166, 108, 255, 0.22)";
+  if (sets < 8) return "rgba(166, 108, 255, 0.42)";
+  if (sets < 12) return "rgba(166, 108, 255, 0.66)";
+  if (sets < 18) return "rgba(166, 108, 255, 0.92)";
+  return "#d4b8ff";
 }
 
 function Figure({ regions, data, label, onHover }: { regions: Region[]; data: Record<string, number>; label: string; onHover: (m: string | null) => void }) {
@@ -50,12 +51,12 @@ function Figure({ regions, data, label, onHover }: { regions: Region[]; data: Re
     <svg viewBox="15 0 70 168" role="img" aria-label={`${label} muscles`}>
       <path d={OUTLINE} fill="var(--surface-2)" stroke="var(--border-bright)" strokeWidth="0.6" />
       {regions.map((r, i) => (
-        <path key={i} d={r.d} fill={heatColor(data[r.m] ?? 0)} stroke="rgba(10,10,18,0.8)" strokeWidth="0.6"
+        <path key={i} d={r.d} fill={heatColor(data[r.m] ?? 0)} stroke="var(--bg)" strokeWidth="0.6"
           onMouseEnter={() => onHover(r.m)} onMouseLeave={() => onHover(null)} onClick={() => onHover(r.m)} style={{ cursor: "pointer" }}>
           <title>{`${MUSCLES.find(x => x.id === r.m)?.label}: ${Math.round((data[r.m] ?? 0) * 2) / 2} sets`}</title>
         </path>
       ))}
-      <text x="50" y="167" textAnchor="middle" fontSize="5" fill="var(--text-subtle)" fontFamily="var(--font-mono)">{label}</text>
+      <text x="50" y="167" textAnchor="middle" fontSize="5" fill="var(--text-subtle)" fontFamily="var(--font-ui)">{label}</text>
     </svg>
   );
 }
