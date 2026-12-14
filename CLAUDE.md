@@ -18,9 +18,9 @@ Deployment: this fork runs on agentbox and is deployed by its ops agent followin
 ## Product rules
 
 - Lifting and cardio are equal. One session holds both lift and cardio blocks.
-- Gamification lives **only** in the System layer (see "The System" below and `SPEC.md`). Upstream AstroFit has none: keep the rest of the app free of XP, levels, quests and ranks.
+- Game rules live **only** in the System layer (`lib/system/`, see "The System" below and `SPEC.md`). Since spec v2 the whole app is built around the System (it opens on it), but no other module computes XP, levels, quests or ranks.
 - Logging follows the Strong app: Previous column, W/D/F set tags, per-exercise rest, supersets, sticky notes.
-- Food tracking is optional and lives on its own tab. It never feeds into workouts.
+- Food tracking is hidden since spec v2 (routes stay, no entry points). It never feeds into workouts.
 
 ## Architecture
 
@@ -84,7 +84,7 @@ A phone suspends the page while the screen is off, so `lib/push.ts` keeps a copy
 
 ## The System (this fork only)
 
-A Solo Leveling-style game layer (daily and weekly quests, XP, levels, E→S ranks, penalties, derived stats). `SPEC.md` is the source of truth for its rules and milestones; read it before working on it. If the spec is ambiguous, take the simplest reading and list it under "Spec questions" in the PR. Never change a rule silently.
+A Solo Leveling-style game layer (daily and weekly quests, XP, levels, E→S ranks shown as names, penalties, derived stats). `SPEC.md` (v2) is the source of truth for its rules, the look and the milestones; read it before working on it. v2 judges free-form workouts (no program needed), and the R-milestones in `SPEC.md` §16 restyle the whole app around the System. If the spec is ambiguous, take the simplest reading and list it under "Spec questions" in the PR. Never change a rule silently.
 
 - **Derived, never awarded.** `lib/system/engine.ts` is a pure function: history snapshot + rules + config + today → ledger + state. No DB access, no clock, no randomness. Everything the System shows is recomputed from AstroFit's own data.
 - **Engine modules.** `engine.ts` is the entry point and runs the day-by-day ledger. Pure helpers beside it: `lifts.ts` (working sets, top sets, beat last time, e1RM records), `plan.ts` (training days, show up, make-ups), `weekly.ts` (weekly quests, ISO weeks, wildcard rotation; evaluated one week at a time inside the day loop), `trials.ts` (rank trials D→S), `stats.ts` (STR/VIT/END/INT/SEN over a rolling window). The day loop is sequential because rank sets the daily targets: each day uses the rank at its start.
@@ -94,6 +94,6 @@ A Solo Leveling-style game layer (daily and weekly quests, XP, levels, E→S ran
 - **Pushes and app-wide popups (M5).** `lib/system/notify.ts` is pure: engine result + local day + local "HH:MM" + keys already sent or seen → the pushes due (20:00 daily reminder while the daily or penalty quest is open, penalty quest from 00:05, level-up and rank-up from today or yesterday that the app hasn't shown). Times live in `rules.ts` (`PUSH`). `lib/system/pushJob.ts` runs it every minute for enabled users with a device, sends through upstream's `sendToUser`, and records each push in `system_seen` as a `push:…` key (recorded before sending, so a failed push isn't retried every minute). `instrumentation.ts` starts it (one line). `app/(app)/system/Popups.tsx` holds the System window; the layout mounts `AppSystemPopups`, which reads `GET /api/system/popups` on navigation and on return to the foreground, everywhere except the System page and a live workout.
 - **Time.** Every day/week boundary goes through `lib/tz.ts` with the user's stored time zone. Weeks start Monday.
 - **Rules.** All numbers live in `lib/system/rules.ts` with a `RULES_VERSION`. Changing a number means bumping it.
-- **Upstream files the System may touch:** `app/(app)/layout.tsx` (one nav entry), `app/globals.css` (additions section only), `instrumentation.ts` (one line, M5), `app/(app)/layout.tsx` (also mounts `AppSystemPopups`, M5), `package.json` (Vitest), this file. Anything else needs a reason in the PR.
+- **Upstream files (v2, `SPEC.md` §15):** upstream is not tracked any more. The frontend (`app/**`, styles, components) is ours to change freely. The data layer stays upstream-compatible: never change upstream's tables or its `MIGRATIONS`; new data goes in `system_*` tables. Server code outside `lib/system/` may change when a milestone needs it, with the reason in the PR.
 - **Tests.** Engine behaviour is covered by Vitest with synthetic histories (no real data, no DB). Every rule in `SPEC.md` gets at least one test, including time-zone day boundaries and week rollover.
-- **Theme.** Original "System window" text and styling. No names, art or quoted lines from Solo Leveling.
+- **Theme.** Dark fantasy, "arcane forge" (`SPEC.md` §13): the System speaks in short, blunt messages on parchment scrolls; light, glow and motion only for what you earned. All text and styling original. No names, art or quoted lines from Solo Leveling, and no blue holographic window.
