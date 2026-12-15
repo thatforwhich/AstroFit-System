@@ -10,6 +10,8 @@ import RestTimerBar, { useRestTimer } from "@/app/components/RestTimer";
 import LiftCard from "@/app/components/session/LiftCard";
 import CardioCard from "@/app/components/session/CardioCard";
 import LoadoutPrompt from "@/app/components/session/LoadoutPrompt";
+import { LiveStrip, useLive } from "@/app/components/session/LiveStrip";
+import { FinishTally } from "@/app/components/session/FinishTally";
 import ActivityPicker from "@/app/components/ActivityPicker";
 import { useMe } from "@/app/components/MeContext";
 import { api, useApi } from "@/lib/client";
@@ -53,6 +55,13 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
   // The screen stays on while the workout is live, unless that's turned off in Settings.
   // It's let go once the finish summary shows, and when the page closes.
   useScreenWakeLock(!!s && !finished && !summary);
+
+  // The System's live view (R4): fetched again whenever the done sets or cardio change.
+  const liveKey = useMemo(() => (s?.blocks ?? []).map(b => (b.kind === "lift"
+    ? `${b.id}:${b.exercise.id}:${b.sets.filter(x => x.done).map(x => `${x.id},${x.kind},${x.weightKg},${x.reps},${x.durationS}`).join(";")}`
+    : `${b.id}:c:${b.cardio.done ? 1 : 0},${b.cardio.durationS ?? ""}`)).join("|"), [s?.blocks]);
+  const { live, refresh: refreshLive } = useLive(Number(id), liveKey, !!s && !finished && !summary);
+  const setXp = live && !live.blocked ? { bySet: live.setXp, lit: live.counts } : null;
 
   useEffect(() => {
     if (finished) return;
@@ -142,6 +151,7 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
 
   return (
     <div className={`session-page ${rest.active ? "has-rest" : ""}`}>
+      <div className="session-sticky">
       <div className="session-head-top">
         <button className="icon-btn" onClick={() => router.push(finished ? "/history" : "/")} aria-label="Back"><Icon name="back" /></button>
         {!finished ? (
@@ -155,6 +165,8 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
         {!finished
           ? <button className="btn-primary btn-sm finish-btn" onClick={finish} disabled={busy}>{busy ? "Saving…" : "Finish"}</button>
           : <button className="btn-secondary btn-sm" onClick={() => router.push("/history")}>Done</button>}
+      </div>
+      {live && !finished && <LiveStrip live={live} />}
       </div>
       <div className="session-head">
         <button className="session-title" onClick={() => setRename(true)}>{s.name} <Icon name="edit" size={14} /></button>
@@ -180,6 +192,7 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
             <div key={b.id} id={`block-${b.id}`}>
               {b.kind === "lift"
                 ? <LiftCard sessionId={s.id} block={b} finished={finished} onSession={setData} onSetsChanged={onSetsChanged} onSetDone={onSetDone}
+                    onSaved={refreshLive} xp={finished ? null : setXp}
                     canSupersetNext={(() => { const all = s.blocks; const k = all.findIndex(x => x.id === b.id); return all[k + 1]?.kind === "lift"; })()}
                     inSuperset={g.length > 1} />
                 : <CardioCard block={b} finished={finished} onSession={setData} onChange={onCardioChanged} />}
@@ -251,6 +264,7 @@ function SummaryModal({ sessionId, data, onClose }: { sessionId: number; data: F
   const s = data.summary;
   return (
     <Modal title="Workout complete" onClose={onClose} footer={<button className="btn-primary btn-full" onClick={onClose}>Done</button>}>
+      <FinishTally sessionId={sessionId} />
       <div className="summary-name">{s.name}</div>
       <div className="summary-grid">
         <div><div className="stat-card-label">Time</div><div className="stat-card-value sm">{fmtDuration(s.durationS, { long: true })}</div></div>

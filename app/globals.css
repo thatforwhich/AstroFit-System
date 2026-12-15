@@ -427,10 +427,11 @@ button.row-card { width: 100%; text-align: left; cursor: pointer; }
 /* ════════ Workout (session) ════════ */
 .session-page { max-width: 720px; margin: 0 auto; padding-bottom: 40px; }
 .session-page.has-rest { padding-bottom: 120px; }
-/* Sticky header. The app draws under the status bar, so it carries the safe-area inset itself;
-   the shell must not add top padding on /session pages. */
+/* Sticky header (with the System's live strip under it, R4). The app draws under the status bar, so
+   it carries the safe-area inset itself; the shell must not add top padding on /session pages. */
+.session-sticky { position: sticky; top: 0; z-index: 20; background: var(--bg); }
 .session-head-top {
-  position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 8px;
+  display: flex; align-items: center; gap: 8px;
   margin: 0; padding: calc(8px + env(safe-area-inset-top)) 0 8px; background: var(--bg);
 }
 .session-head-top .badge { margin-right: auto; }
@@ -1466,9 +1467,89 @@ a.lift-name:hover { color: var(--arcane); }
   100% { transform: scale(1); filter: brightness(1); }
 }
 
+/* ── Workout screen (R4, SPEC §4, §14): the live strip, set XP and the finish tally ── */
+/* Live: the projected total burns aqua, like the clock; it turns to gold only once it's banked. */
+.wk-strip { margin: 2px 0 10px; padding: 12px 14px; }
+.wk-strip-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
+.wk-proj { min-width: 0; }
+.wk-proj-label { font-family: var(--font-serif), Georgia, serif; font-size: 12px; font-weight: 700; letter-spacing: 0.1em; color: var(--text-muted); }
+.wk-proj-val { margin-top: 2px; line-height: 1.1; color: var(--live); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wk-proj-val b {
+  display: inline-block; font-size: 30px; font-weight: 800;
+  text-shadow: 0 0 12px var(--live-glow), 0 0 26px rgba(92, 240, 224, 0.3);
+  animation: wk-pop 0.45s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+.wk-proj-val small { font-size: 15px; font-weight: 700; }
+.wk-proj-val.is-zero { color: var(--text-muted); }
+.wk-proj-val.is-zero b { text-shadow: none; animation: none; }
+.wk-mom { flex-shrink: 0; width: 152px; margin: 0; padding: 0; border: 0; }
+.wk-mom .sys-mom-top { gap: 8px; }
+.wk-mom .sys-mom-label { font-size: 12px; }
+.wk-mom .sys-mom-val { font-size: 16px; }
+.wk-mom .sys-mom-track { height: 10px; margin: 7px 5px 0; }
+.wk-mom .sys-mom-knob { width: 10px; height: 10px; margin: -5px 0 0 -5px; }
+/* Quest chips wrap rather than scroll, so nothing earned is hidden off the edge. */
+.wk-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.wk-chips .sys-chip { padding: 2px 8px; font-family: var(--font-ui); font-size: 12px; font-weight: 700; letter-spacing: 0; }
+.wk-strip-note { margin-top: 10px; font-size: 13px; line-height: 1.45; color: var(--text-muted); }
+
+/* A ticked set's XP, in its own column. Dim until the workout counts, then it lights up gold. */
+.set-table.has-xp .set-row { grid-template-columns: 38px minmax(64px, 1.2fr) 1fr 1fr 40px 44px; }
+.set-xp { text-align: center; font-size: 13px; font-weight: 800; color: var(--text-subtle); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.set-xp b { display: inline-block; font-weight: 800; transition: color 0.3s, text-shadow 0.3s; }
+.set-row.done .set-xp b { color: var(--ember); text-shadow: 0 0 8px var(--ember-glow); }
+.set-table.xp-dim .set-row.done .set-xp b { color: var(--text-muted); text-shadow: none; }
+.set-xp b.is-new { animation: wk-pop 0.5s cubic-bezier(0.2, 1.6, 0.4, 1); }
+.set-check-wrap { position: relative; display: grid; place-items: center; }
+/* Sparks burst from the check when its XP lands (under a second). */
+.set-spark {
+  position: absolute; left: 50%; top: 50%; z-index: 2; width: 4px; height: 4px; margin: -2px 0 0 -2px; border-radius: 50%; pointer-events: none;
+  background: #fff3cf;
+  box-shadow: 0 -17px 0 0 var(--spark), 12px -12px 0 0 var(--ember), 17px 0 0 0 var(--spark), 12px 12px 0 0 var(--ember),
+    0 17px 0 0 var(--spark), -12px 12px 0 0 var(--ember), -17px 0 0 0 var(--spark), -12px -12px 0 0 var(--ember);
+  animation: wk-burst 0.7s ease-out forwards;
+}
+
+/* The finish tally: a gold window; each quest counts into the level bar in turn. */
+.wk-tally { margin-bottom: 18px; }
+.tally-level { display: flex; align-items: center; gap: 22px; padding-left: 8px; }
+.tally-level .sys-medal { flex-shrink: 0; }
+.tally-bar { flex: 1; min-width: 0; }
+.tally-bar-new .sys-bar-xp > span { animation: wk-bar-in 0.6s ease-out; }
+.tally-lvl { margin-top: 8px; animation: wk-pop 0.5s cubic-bezier(0.2, 1.6, 0.4, 1); }
+.tally-lines { margin-top: 12px; }
+.tally-line {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-items: center;
+  padding: 9px 0; border-bottom: 1px solid var(--border); animation: wk-line-in 0.35s ease-out both;
+}
+.tally-line:last-child { border-bottom: 0; }
+.tally-name { font-size: 15px; font-weight: 600; }
+.tally-detail { font-size: 13px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.tally-xp {
+  grid-row: span 2; text-align: right; font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums;
+  color: var(--ember); text-shadow: 0 0 10px var(--ember-glow);
+}
+.tally-line.is-miss .tally-xp { font-size: 14px; font-weight: 600; color: var(--text-subtle); text-shadow: none; }
+.tally-total {
+  display: flex; align-items: baseline; justify-content: space-between; margin-top: 12px; padding-top: 12px;
+  border-top: 1px solid var(--frame); animation: wk-line-in 0.35s ease-out both;
+}
+.tally-total b {
+  font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums;
+  color: var(--ember); text-shadow: 0 0 12px var(--ember-glow), 0 0 26px rgba(242, 181, 68, 0.35);
+}
+.tally-skip { display: flex; margin: 12px auto 0; }
+
+@keyframes wk-pop { 0% { transform: scale(0.6); filter: brightness(2.2); } 100% { transform: scale(1); filter: none; } }
+@keyframes wk-burst { 0% { transform: scale(0.3); opacity: 1; } 70% { opacity: 1; } 100% { transform: scale(1.7); opacity: 0; } }
+@keyframes wk-line-in { from { opacity: 0; transform: translateY(6px); } }
+@keyframes wk-bar-in { from { width: 0; } }
+
 /* ════════ Phones ════════ */
 @media (max-width: 640px) {
   .set-row { grid-template-columns: 32px minmax(56px, 1.1fr) 1fr 1fr 44px; gap: 6px; }
+  .set-table.has-xp .set-row { grid-template-columns: 30px minmax(52px, 1.35fr) 1fr 1fr 32px 44px; gap: 5px; }
+  .wk-proj-val b { font-size: 26px; }
   .session-title { font-size: 20px; }
   .dash-title { font-size: 24px; }
   .modal-overlay { padding: 0; align-items: flex-end; }
@@ -1501,7 +1582,9 @@ a.lift-name:hover { color: var(--arcane); }
   html { scroll-behavior: auto; }
   .sys-flame svg, .sys-medal.is-flare, .sys-bar.is-full > span, .sys-bar-xp > span::before, .sys-bar-xp > span::after,
   .sys-scroll-sheet, .sys-scroll.is-threat .sys-scroll-sheet, .sys-seal-corner, .sys-popup-seal, .sys-popup-backdrop,
-  .sys-popup-title, .sys-rays, .set-check.on { animation: none !important; }
+  .sys-popup-title, .sys-rays, .set-check.on, .wk-proj-val b, .set-xp b.is-new, .tally-line, .tally-total, .tally-lvl,
+  .tally-bar-new .sys-bar-xp > span { animation: none !important; }
+  .set-spark { display: none; }
   *, *::before, *::after {
     animation-duration: 0.01ms !important; animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;

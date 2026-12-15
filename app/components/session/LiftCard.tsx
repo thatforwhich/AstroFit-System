@@ -9,6 +9,7 @@ import { useMe } from "@/app/components/MeContext";
 import { api, parseNum } from "@/lib/client";
 import { fmtDuration, fmtWeight, parseDuration, toKg } from "@/lib/units";
 import type { ExerciseDTO, LiftBlockDTO, SessionDTO, SetDTO, SetKind } from "@/lib/types";
+import { setXpText } from "@/lib/system/workoutView";
 
 type Draft = { w: string; r: string; d: string };
 
@@ -19,13 +20,22 @@ export function setLabels(sets: { kind: SetKind }[]) {
   return sets.map(s => (s.kind === "warmup" ? "W" : s.kind === "drop" ? "D" : (++n, s.kind === "failure" ? `${n}F` : String(n))));
 }
 
-export default function LiftCard({ sessionId, block, finished, onSession, onSetsChanged, onSetDone, canSupersetNext, inSuperset }: {
+/**
+ * Live set XP from the System (R4): each ticked set's XP by set id, and whether the workout counts
+ * yet (until it does, the numbers stay dim). Null hides the XP column.
+ */
+export type SetXp = { bySet: Record<number, number>; lit: boolean } | null;
+
+export default function LiftCard({ sessionId, block, finished, onSession, onSetsChanged, onSetDone, onSaved, xp, canSupersetNext, inSuperset }: {
   sessionId: number;
   block: LiftBlockDTO;
   finished: boolean;
   onSession: (s: SessionDTO) => void;
   onSetsChanged: (blockId: number, sets: SetDTO[]) => void;
   onSetDone: (block: LiftBlockDTO) => void;
+  /** Called once the server has a change to a set, so the live XP can be fetched again. */
+  onSaved?: () => void;
+  xp?: SetXp;
   canSupersetNext: boolean;
   inSuperset: boolean;
 }) {
@@ -43,6 +53,9 @@ export default function LiftCard({ sessionId, block, finished, onSession, onSets
   // Swipe a set left to reveal Delete, like Strong. Only one row is open at a time.
   const [swipe, setSwipe] = useState<{ id: number; dx: number } | null>(null);
   const touch = useRef<{ id: number; x: number; y: number; base: number; horizontal: boolean | null } | null>(null);
+  // Sets ticked on this visit, by how many times: a set's XP pops (and sparks fly) when it arrives
+  // after a tick, never for sets that were already done when the page opened.
+  const [ticks, setTicks] = useState<Record<number, number>>({});
 
   // Keep drafts in sync with server sets (new/removed sets), without clobbering what's being typed.
   useEffect(() => {
@@ -78,7 +91,7 @@ export default function LiftCard({ sessionId, block, finished, onSession, onSets
     setErr("");
     const updated = block.sets.map(x => (x.id === s.id ? { ...x, ...body } : x));
     onSetsChanged(block.id, updated);
-    try { await api(`/api/sets/${s.id}`, { method: "PATCH", body }); }
+    try { await api(`/api/sets/${s.id}`, { method: "PATCH", body }); onSaved?.(); }
     catch (e) { setErr((e as Error).message); onSetsChanged(block.id, block.sets); }
   }
 
@@ -108,6 +121,7 @@ export default function LiftCard({ sessionId, block, finished, onSession, onSets
         d: v.durationS != null ? fmtDuration(v.durationS) : "",
       },
     }));
+    if (xp) setTicks(t => ({ ...t, [s.id]: (t[s.id] ?? 0) + 1 }));
     await patchSet(s, { ...v, done: true });
     if (!finished) onSetDone(block);
   }
@@ -127,6 +141,7 @@ export default function LiftCard({ sessionId, block, finished, onSession, onSets
     try {
       await api(`/api/sets/${s.id}`, { method: "DELETE" });
       onSetsChanged(block.id, block.sets.filter(x => x.id !== s.id));
+      onSaved?.();
     } catch (e) { setErr((e as Error).message); }
   }
 
@@ -207,12 +222,13 @@ export default function LiftCard({ sessionId, block, finished, onSession, onSets
 
       {err && <p className="form-error" style={{ margin: "6px 0" }}>{err}</p>}
 
-      <div className={`set-table lt-${lt}`}>
+      <div className={`set-table lt-${lt}${xp ? ` has-xp${xp.lit ? "" : " xp-dim"}` : ""}`}>
         <div className="set-row set-head">
           <span>Set</span><span>Previous</span>
           {lt === "weight_reps" && <><span>{wLabel}</span><span>Reps</span></>}
           {lt === "reps" && <><span>+{wLabel}</span><span>Reps</span></>}
           {lt === "time" && <span className="span2">Time</span>}
+          {xp && <span>XP</span>}
           <span><Icon name="check" size={14} /></span>
         </div>
         {block.sets.map((s, i) => {
@@ -225,6 +241,8 @@ export default function LiftCard({ sessionId, block, finished, onSession, onSets
           const focusOn = (k: keyof Draft) => () => setFocus({ id: s.id, k });
           const blur = () => { setFocus(null); commit(s); };
           const stepK = focus?.id === s.id && !s.done ? focus.k : null;
+          const setXp = s.done ? xp?.bySet[s.id] : undefined;
+          const tick = ticks[s.id];
           return (
             <div key={s.id} className="set-swipe">
             {dx < 0 && <button className="set-swipe-del" onClick={() => removeSet(s)} aria-label={`Delete set ${labels[i]}`}><Icon name="trash" size={16} /> Delete</button>}
@@ -244,9 +262,17 @@ export default function LiftCard({ sessionId, block, finished, onSession, onSets
                 <input className="set-input span2" inputMode="numeric" value={d.d} placeholder={ph("d") || "m:ss"}
                   onChange={e => setD("d", e.target.value.replace(/[^\d:]/g, ""))} onFocus={focusOn("d")} onBlur={blur} aria-label="Time" />
               )}
-              <button className={`set-check ${s.done ? "on" : ""}`} onClick={() => toggleDone(s, i)} aria-label={s.done ? "Mark not done" : "Complete set"}>
-                <Icon name="check" size={16} />
-              </button>
+              {xp && (
+                <span className="set-xp" aria-label={setXp != null ? `${setXpText(setXp)} XP` : undefined}>
+                  {setXp != null ? <b key={tick ?? 0} className={tick ? "is-new" : undefined}>{setXpText(setXp)}</b> : "—"}
+                </span>
+              )}
+              <div className="set-check-wrap">
+                <button className={`set-check ${s.done ? "on" : ""}`} onClick={() => toggleDone(s, i)} aria-label={s.done ? "Mark not done" : "Complete set"}>
+                  <Icon name="check" size={16} />
+                </button>
+                {setXp != null && tick ? <span key={tick} className="set-spark" aria-hidden="true" /> : null}
+              </div>
             </div>
             {stepK && <Stepper k={stepK} unit={unit} value={d[stepK] || ph(stepK)} onStep={v => setD(stepK, v)} />}
             </div>
