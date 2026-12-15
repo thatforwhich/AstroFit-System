@@ -17,7 +17,10 @@ export function parseKeepScreenOn(stored: string | null): boolean {
   return stored !== "0";
 }
 
-/** The choice made on this page when storage wouldn't keep it (blocked or full): it lasts the visit. */
+/**
+ * The choice made on this page when storage wouldn't keep it (blocked or full). It lasts the visit,
+ * or until another tab saves one, which is newer.
+ */
 let unsaved: boolean | null = null;
 
 export function keepScreenOn(): boolean {
@@ -28,8 +31,18 @@ export function keepScreenOn(): boolean {
 
 export function setKeepScreenOn(on: boolean): void {
   if (typeof window === "undefined") return;
-  try { window.localStorage.setItem(KEY, on ? "1" : "0"); unsaved = null; } catch { unsaved = on; }
+  try { window.localStorage.setItem(KEY, on ? "1" : "0"); unsaved = null; } catch {
+    unsaved = on;
+    window.addEventListener("storage", takeSavedChoice); // the same listener is only added once
+  }
   window.dispatchEvent(new CustomEvent(KEEP_SCREEN_ON_EVENT, { detail: on }));
+}
+
+/** Another tab saved the setting (or cleared storage): use that, and tell the switches on screen. */
+function takeSavedChoice(e: StorageEvent) {
+  if (unsaved === null || (e.key !== KEY && e.key !== null)) return;
+  unsaved = null;
+  window.dispatchEvent(new CustomEvent(KEEP_SCREEN_ON_EVENT, { detail: keepScreenOn() }));
 }
 
 type Sentinel = {
@@ -57,6 +70,9 @@ function quietly(f: () => Promise<unknown>) {
   try { f().catch(() => {}); } catch { /* ignore */ }
 }
 
+/** How many times in a row the browser may let go while the page is on screen before we stop asking. */
+const MAX_DROPS = 3;
+
 /**
  * Keeps the screen on until the returned function is called.
  * The browser drops the lock whenever the page is hidden (screen off, another app), so this lets
@@ -70,6 +86,7 @@ export function holdScreenOn(env: WakeLockEnv | null = browserEnv()): () => void
   let pending = false; // a request is on its way
   let stale = false;   // the page was hidden while it was, so what it brings back may be gone already
   let stopped = false;
+  let drops = 0;       // the browser let go while the page was on screen, since it was last shown
 
   const letGo = (s: Sentinel | null) => { if (s && s.released !== true) quietly(() => s.release()); };
 
@@ -82,11 +99,12 @@ export function holdScreenOn(env: WakeLockEnv | null = browserEnv()): () => void
       sentinel = s;
       // The browser let go on its own (older browsers have no `released`, so this is how they say
       // it). While the page is still on screen, ask again straight away; once hidden, ask() waits.
+      // A browser that keeps letting go (battery saver) gets its way until the page is next shown.
       try {
         s.addEventListener?.("release", () => {
           if (sentinel !== s) return; // we let go ourselves (hidden or stopped)
           sentinel = null;
-          ask();
+          if (++drops <= MAX_DROPS) ask();
         });
       } catch { /* ignore */ }
     }
@@ -105,7 +123,7 @@ export function holdScreenOn(env: WakeLockEnv | null = browserEnv()): () => void
   };
 
   const onVisibility = () => {
-    if (doc.visibilityState === "visible") return ask();
+    if (doc.visibilityState === "visible") { drops = 0; return ask(); }
     // Hidden: the browser lets go of the lock, so drop ours rather than wait to be told.
     const s = sentinel;
     sentinel = null;

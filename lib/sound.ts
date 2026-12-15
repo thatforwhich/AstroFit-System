@@ -8,7 +8,10 @@ const KEY = "astrofit:sound-muted";
 /** Fired on window when the mute setting changes, so every switch on screen stays in sync. */
 export const MUTE_EVENT = "astrofit:sound-muted";
 
-/** The choice made on this page when storage wouldn't keep it (blocked or full): it lasts the visit. */
+/**
+ * The choice made on this page when storage wouldn't keep it (blocked or full). It lasts the visit,
+ * or until another tab saves one, which is newer.
+ */
 let unsaved: boolean | null = null;
 
 export function isMuted(): boolean {
@@ -20,7 +23,19 @@ export function isMuted(): boolean {
 /** Muting also cuts off a sound that is still playing. */
 export function setMuted(muted: boolean): void {
   if (typeof window === "undefined") return;
-  try { window.localStorage.setItem(KEY, muted ? "1" : "0"); unsaved = null; } catch { unsaved = muted; }
+  try { window.localStorage.setItem(KEY, muted ? "1" : "0"); unsaved = null; } catch {
+    unsaved = muted;
+    window.addEventListener("storage", takeSavedChoice); // the same listener is only added once
+  }
+  if (muted) hush();
+  window.dispatchEvent(new CustomEvent(MUTE_EVENT, { detail: muted }));
+}
+
+/** Another tab saved the setting (or cleared storage): use that, and tell the switches on screen. */
+function takeSavedChoice(e: StorageEvent) {
+  if (unsaved === null || (e.key !== KEY && e.key !== null)) return;
+  unsaved = null;
+  const muted = isMuted();
   if (muted) hush();
   window.dispatchEvent(new CustomEvent(MUTE_EVENT, { detail: muted }));
 }

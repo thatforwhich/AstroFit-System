@@ -9,8 +9,9 @@ import BalanceCard from "@/app/components/BalanceCard";
 import SessionRow from "@/app/components/SessionRow";
 import ActivityPicker from "@/app/components/ActivityPicker";
 import QuickCardio from "@/app/components/QuickCardio";
+import Loading from "@/app/components/Loading";
 import { useMe } from "@/app/components/MeContext";
-import { api, useApi } from "@/lib/client";
+import { api, useApi, useLocalDay } from "@/lib/client";
 import { fmtDistance, fmtDuration, fmtWeight, kgTo } from "@/lib/units";
 import type { BalanceCheck, RoutineDTO, SessionSummary, Suggestion } from "@/lib/types";
 
@@ -27,20 +28,21 @@ type Today = {
 
 const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-function weekStartIso() {
-  const d = new Date();
-  const back = (d.getDay() + 6) % 7; // Monday start
-  d.setHours(0, 0, 0, 0);
-  d.setDate(d.getDate() - back);
+/** The start of the week holding `day` (a local YYYY-MM-DD): local midnight on its Monday. */
+function weekStartIso(day: string) {
+  const d = new Date(`${day}T00:00:00`);
+  d.setDate(d.getDate() - (d.getDay() + 6) % 7);
   return d.toISOString();
 }
 
 export default function WeekPage() {
   const { me } = useMe();
   const router = useRouter();
-  const weekday = new Date().getDay();
-  const url = useMemo(() => `/api/today?weekStart=${encodeURIComponent(weekStartIso())}&weekday=${weekday}`, [weekday]);
-  const { data, reload } = useApi<Today>(url);
+  // Kept current, so a page left open overnight moves on to the new day (and week).
+  const day = useLocalDay();
+  const weekday = new Date(`${day}T12:00:00`).getDay();
+  const url = useMemo(() => `/api/today?weekStart=${encodeURIComponent(weekStartIso(day))}&weekday=${weekday}`, [day, weekday]);
+  const { data, error, loading, reload } = useApi<Today>(url);
   const [cardio, setCardio] = useState<number | null | "pick">(null);
   const [err, setErr] = useState("");
 
@@ -52,7 +54,7 @@ export default function WeekPage() {
     } catch (e) { setErr((e as Error).message); }
   }
 
-  if (!data) return <div className="loading">Loading…</div>;
+  if (!data) return <Loading error={error} loading={loading} retry={reload} />;
 
   const w = data.week;
   const liftSets = w.reduce((a, s) => a + s.liftSets, 0);
@@ -67,7 +69,7 @@ export default function WeekPage() {
       <div className="dash-header">
         <div>
           <h1 className="dash-title">This week</h1>
-          <p className="dash-subtitle">{new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</p>
+          <p className="dash-subtitle">{new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</p>
         </div>
       </div>
       {err && <p className="form-error" style={{ marginBottom: 12 }}>{err}</p>}

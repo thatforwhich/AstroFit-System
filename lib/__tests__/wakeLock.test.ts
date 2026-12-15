@@ -85,6 +85,26 @@ describe("keep the screen on: the setting", () => {
     store.set("astrofit:keep-screen-on", "1"); // changed in another tab
     expect(keepScreenOn()).toBe(true);
   });
+
+  it("takes a choice another tab saved over the one this tab couldn't, and says so", () => {
+    const store = new Map<string, string>();
+    const win = Object.assign(new EventTarget(), {
+      localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: () => { throw new Error("storage full"); } },
+    });
+    vi.stubGlobal("window", win);
+    const seen: unknown[] = [];
+    win.addEventListener(KEEP_SCREEN_ON_EVENT, e => seen.push((e as CustomEvent).detail));
+
+    setKeepScreenOn(false);
+    expect(keepScreenOn()).toBe(false);
+    win.dispatchEvent(Object.assign(new Event("storage"), { key: "some-other-key" }));
+    expect(keepScreenOn()).toBe(false);
+
+    store.set("astrofit:keep-screen-on", "1"); // another tab turns it on
+    win.dispatchEvent(Object.assign(new Event("storage"), { key: "astrofit:keep-screen-on" }));
+    expect(keepScreenOn()).toBe(true);
+    expect(seen).toEqual([false, true]); // the switches on screen follow
+  });
 });
 
 describe("keep the screen on: holdScreenOn", () => {
@@ -259,6 +279,22 @@ describe("keep the screen on: holdScreenOn", () => {
     stop();
     expect(b.sentinels[1].release).toHaveBeenCalledTimes(1);
     expect(b.request).toHaveBeenCalledTimes(2); // letting go ourselves never asks again
+  });
+
+  it("stops asking when the browser keeps letting go, until the page is shown again", async () => {
+    const b = fakeBrowser();
+    const stop = holdScreenOn(b.env);
+    for (let i = 0; i < 8; i++) { await flush(); b.sentinels.at(-1)?.drop(); }
+    await flush();
+    expect(b.request).toHaveBeenCalledTimes(4); // the first ask and three more
+    b.document.show("hidden");
+    b.document.show("visible");
+    await flush();
+    expect(b.request).toHaveBeenCalledTimes(5);
+    b.sentinels[4].drop(); // a fresh start: it asks again
+    await flush();
+    expect(b.request).toHaveBeenCalledTimes(6);
+    stop();
   });
 
   it("notices a release through the event when the browser has no `released`", async () => {

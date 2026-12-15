@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Chart from "@/app/components/Chart";
 import Icon from "@/app/components/Icon";
+import Loading from "@/app/components/Loading";
 import { useMe } from "@/app/components/MeContext";
 import { api, fmtDate, localDay, parseNum, useApi } from "@/lib/client";
 import { fmtWeight, kgTo, toKg } from "@/lib/units";
@@ -19,7 +20,7 @@ const shown = (e: Entry) => e.weightKg != null || !!e.notes;
 export default function BodyPage() {
   const { me } = useMe();
   const wu = me.weightUnit;
-  const { data, reload } = useApi<Entry[]>("/api/body");
+  const { data, error, loading, reload } = useApi<Entry[]>("/api/body");
   const [date, setDate] = useState(() => localDay());
   const [form, setForm] = useState<Form>(EMPTY);
   const [msg, setMsg] = useState("");
@@ -27,14 +28,18 @@ export default function BodyPage() {
   const [all, setAll] = useState(false);
 
   const current = data?.find(e => e.date === date);
+  const savedWeight = current?.weightKg ?? null;
+  const savedNotes = current?.notes ?? null;
 
-  const initial = useMemo<Form>(() => current ? {
-    weight: current.weightKg != null ? fmtWeight(current.weightKg, wu) : "",
-    notes: current.notes ?? "",
-  } : EMPTY, [current, wu]);
+  // Keyed on the saved values, not on the entry object: every reload brings new objects.
+  const initial = useMemo<Form>(() => ({
+    weight: savedWeight != null ? fmtWeight(savedWeight, wu) : "",
+    notes: savedNotes ?? "",
+  }), [savedWeight, savedNotes, wu]);
 
-  // Editing a date that already has an entry starts from what's saved there.
-  useEffect(() => { setForm(initial); }, [initial]);
+  // The form starts from what's saved for the picked date. Picking another date or saving resets
+  // it; a reload that changes nothing here (deleting another entry) leaves what you typed alone.
+  useEffect(() => { setForm(initial); }, [initial, date]);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -63,7 +68,7 @@ export default function BodyPage() {
     catch (x) { setErr((x as Error).message); }
   }
 
-  if (!data) return <div className="loading">Loading…</div>;
+  if (!data) return <Loading error={error} loading={loading} retry={reload} />;
 
   const dec1 = (v: number) => String(Math.round(v * 10) / 10);
   const points = data.flatMap(e => (e.weightKg != null ? [{ x: e.date, y: kgTo(e.weightKg, wu) }] : []));

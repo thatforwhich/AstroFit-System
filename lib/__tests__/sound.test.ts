@@ -88,6 +88,22 @@ describe("sound: the mute switch", () => {
     expect(isMuted()).toBe(false);
   });
 
+  it("takes a choice another tab saved over the one this tab couldn't, and says so", async () => {
+    const s = storage({ failWrites: true });
+    const win = Object.assign(new EventTarget(), { localStorage: s.localStorage });
+    vi.stubGlobal("window", win);
+    const { MUTE_EVENT, isMuted, setMuted } = await load();
+    const seen: unknown[] = [];
+    win.addEventListener(MUTE_EVENT, e => seen.push((e as CustomEvent).detail));
+
+    setMuted(true);
+    expect(isMuted()).toBe(true);
+    s.store.set("astrofit:sound-muted", "0"); // another tab turns the sound back on
+    win.dispatchEvent(Object.assign(new Event("storage"), { key: "astrofit:sound-muted" }));
+    expect(isMuted()).toBe(false);
+    expect(seen).toEqual([true, false]); // the switches on screen follow
+  });
+
   it("cuts off a sound that is still playing, and the next sound still plays", async () => {
     const audio = fakeAudio();
     vi.stubGlobal("window", Object.assign(new EventTarget(), { AudioContext: audio.AudioContext, ...storage() }));
