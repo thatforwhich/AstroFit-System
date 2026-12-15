@@ -10,6 +10,7 @@
 // use the rank at the start of that day, which depends on XP and trials up to the day before.
 
 import { addDays, localDay, mondayOf, safeTz } from "../tz";
+import type { BodyweightTarget } from "./bodyweight";
 import { finishedInOrder, liftHistory } from "./lifts";
 import { DAILY_PARTS, RANKS, RULES, levelForXp, rankName, streakBonusXp, xpForLevel, type DailyPart, type DailyTargets, type Rank, type Rules } from "./rules";
 import type { Snapshot, SnapshotExercise } from "./snapshot";
@@ -40,6 +41,8 @@ export type SystemConfig = {
   weightedVariant?: number[];
   /** SPEC §5: counted workouts a week, 1–7. Defaults to rules.weeklyTarget.default. */
   weeklyTarget?: number;
+  /** SPEC §11: the bodyweight target. Display only for now; the Eat check-in (§10a) will read it. */
+  bodyweightTarget?: BodyweightTarget;
 };
 
 export type LedgerKind =

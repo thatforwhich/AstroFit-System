@@ -11,10 +11,12 @@ import type { UserRow } from "../api";
 import { addDays, localDay, safeTz } from "../tz";
 import { resolveDailyMapping, runEngine, weeklyTargetOf, type EngineResult, type LedgerEntry, type LedgerKind, type Pause, type SystemConfig } from "./engine";
 import { DAILY_PARTS, RULES, RULES_VERSION, type DailyPart } from "./rules";
-import { bodyweightSummary } from "./bodyweight";
+import { bodyweightSummary, bodyweightView } from "./bodyweight";
+import { historyDays } from "./history";
 import { remaining } from "./notify";
 import { projectSession } from "./projection";
 import { loadSnapshot, type Snapshot } from "./snapshot";
+import type { BodyweightTarget } from "./bodyweight";
 import {
   ensureSystemTables, getConfig, markSeen, readCache, saveConfig, seenKeys, writeCache, type StoredConfig,
 } from "./store";
@@ -117,6 +119,29 @@ export function sessionView(userId: number, sessionId: number, now = nowIso()) {
   return { configured: true as const, ...p };
 }
 
+/** History rows on the Progress screen; the full list is upstream's History page. */
+export const HISTORY_ROWS = 6;
+
+/**
+ * GET /api/system/progress?weeks=N (R6, SPEC §11 and §14): the Progress screen's bodyweight chart
+ * for the last N weeks (0: all) and its latest workout days with their XP. Works before the System
+ * is set up, in the zone the page sends (`tz`), with no target and no XP.
+ */
+export function progressView(userId: number, opts: { weeks: number; tz?: string | null; now?: string }) {
+  const now = opts.now ?? nowIso();
+  const c = compute(userId, now);
+  const snapshot = c?.snapshot ?? loadSnapshot(db, userId);
+  const tz = safeTz(c ? c.config.tz : opts.tz);
+  const today = c?.today ?? localDay(now, tz);
+  const enabled = !!c?.config.enabled;
+  return {
+    today,
+    enabled,
+    bodyweight: bodyweightView(snapshot.bodyEntries, c?.config.bodyweightTarget ?? null, today, opts.weeks, RULES),
+    history: historyDays(snapshot, enabled ? c!.result.ledger : null, tz, HISTORY_ROWS, DAILY_SESSION_NAME),
+  };
+}
+
 /** The response of GET /api/system. */
 export function systemView(userId: number, opts: { offset?: number; now?: string } = {}) {
   const c = compute(userId, opts.now);
@@ -134,6 +159,7 @@ export function systemView(userId: number, opts: { offset?: number; now?: string
     config: {
       enabled: config.enabled, startDate: config.startDate, tz: config.tz, pauses: config.pauses ?? [],
       dailyMap: config.dailyMap ?? {}, weightedVariant: config.weightedVariant ?? [], weeklyTarget: weeklyTargetOf(config, RULES),
+      bodyweightTarget: config.bodyweightTarget ?? null,
     },
     state: result.state,
     daily: result.today,
@@ -146,8 +172,8 @@ export function systemView(userId: number, opts: { offset?: number; now?: string
     decay: result.decay,
     paused: result.paused,
     mapping: mappingView(c),
-    /** Home's bodyweight card (SPEC §14): latest weigh-in and the 7-day average, in kg. */
-    bodyweight: bodyweightSummary(c.snapshot.bodyEntries, c.today),
+    /** Home's bodyweight card (SPEC §14): latest weigh-in, the 7-day average and the target's lane and pace, in kg. */
+    bodyweight: bodyweightSummary(c.snapshot.bodyEntries, c.today, config.bodyweightTarget ?? null),
     quickLog: remaining(result),
     popups: unseen.slice(-MAX_POPUPS),
     unseenCount: unseen.length,
@@ -170,6 +196,35 @@ export function markPopupsSeen(userId: number, p: { keys?: unknown; all?: unknow
 // ── Config ──────────────────────────────────────────────────────────────────
 
 const MAX_PAUSE_DAYS = RULES.pause.maxDaysPerQuarter;
+const BW = RULES.bodyweight;
+const round = (n: number, places: number) => Math.round(n * 10 ** places) / 10 ** places;
+
+/**
+ * SPEC §11: `{ goalKg, ratePerWeek }` (kg; the rate positive to gain, negative to lose), or null to
+ * clear. The lane starts on the day the target is set, so a changed goal or rate restarts it today;
+ * sending the same numbers again keeps its day. The rate has to head toward the goal from the
+ * current weight (the 7-day average, or the latest weigh-in), when there is one.
+ */
+function parseBodyweightTarget(v: unknown, prev: BodyweightTarget | undefined, snapshot: Snapshot, today: string): BodyweightTarget | undefined {
+  if (v === null) return undefined;
+  if (!v || typeof v !== "object") throw bad("bodyweightTarget must be { goalKg, ratePerWeek } or null");
+  const { goalKg, ratePerWeek } = v as Record<string, unknown>;
+  if (typeof goalKg !== "number" || !Number.isFinite(goalKg) || goalKg < BW.goalKg.min || goalKg > BW.goalKg.max) {
+    throw bad(`The goal weight must be from ${BW.goalKg.min} to ${BW.goalKg.max} kg`);
+  }
+  if (typeof ratePerWeek !== "number" || !Number.isFinite(ratePerWeek) || Math.abs(ratePerWeek) < BW.ratePerWeek.min || Math.abs(ratePerWeek) > BW.ratePerWeek.max) {
+    throw bad(`The weekly rate must be ${BW.ratePerWeek.min} to ${BW.ratePerWeek.max} kg a week: positive to gain, negative to lose`);
+  }
+  const goal = round(goalKg, 2);
+  const rate = round(ratePerWeek, 3);
+  const bw = bodyweightSummary(snapshot.bodyEntries, today);
+  const current = bw.avg7 ?? bw.latest?.weightKg ?? null;
+  if (current != null && (goal - current) * rate < 0) {
+    throw bad(goal > current ? "The goal is above your current weight, so the weekly rate should be positive" : "The goal is below your current weight, so the weekly rate should be negative");
+  }
+  const same = prev && prev.goalKg === goal && prev.ratePerWeek === rate;
+  return { goalKg: goal, ratePerWeek: rate, setOn: same ? prev.setOn : today };
+}
 const { min: MIN_TARGET, max: MAX_TARGET } = RULES.weeklyTarget;
 
 /**
@@ -177,6 +232,7 @@ const { min: MIN_TARGET, max: MAX_TARGET } = RULES.weeklyTarget;
  * - enabled, startDate (YYYY-MM-DD), tz (IANA name)
  * - dailyMap: { pushup?: id[] | null, ... } (null or [] clears a part's override), weightedVariant: id[]
  * - weeklyTarget: counted workouts a week, a whole number from 1 to 7
+ * - bodyweightTarget: { goalKg, ratePerWeek } or null (see parseBodyweightTarget)
  * - addPause: { start, end } declared today; removePause: start of a pause that hasn't begun
  * The first call creates the config: tz defaults to UTC and startDate to today in that zone.
  */
@@ -198,6 +254,7 @@ export function updateConfig(userId: number, body: Record<string, unknown>, now 
     dailyMap: { ...(prev?.dailyMap ?? {}) },
     weightedVariant: prev?.weightedVariant,
     weeklyTarget: prev?.weeklyTarget,
+    bodyweightTarget: prev?.bodyweightTarget,
   };
 
   if (body.enabled !== undefined) {
@@ -216,7 +273,10 @@ export function updateConfig(userId: number, body: Record<string, unknown>, now 
     next.weeklyTarget = t;
   }
 
-  const known = new Set(loadSnapshot(db, userId).exercises.map(e => e.id));
+  const snapshot = loadSnapshot(db, userId);
+  if (body.bodyweightTarget !== undefined) next.bodyweightTarget = parseBodyweightTarget(body.bodyweightTarget, prev?.bodyweightTarget, snapshot, today);
+
+  const known = new Set(snapshot.exercises.map(e => e.id));
   const checkIds = (v: unknown, what: string) => {
     if (!Array.isArray(v) || v.length > 50 || !v.every(n => Number.isInteger(n) && known.has(n as number))) throw bad(`${what}: unknown exercise`);
     return v as number[];

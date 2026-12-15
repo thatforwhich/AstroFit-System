@@ -2,6 +2,7 @@
 // upstream's own migrations. Synthetic rows only; DATABASE_PATH points at a temp file.
 // R2: the weekly target in config, today's workout and the weekly shortfall in the view.
 // R4: the live view of a workout in progress and its finish tally.
+// R6: the bodyweight target in config, and the Progress screen's chart and history.
 import { createHash } from "crypto";
 import fs from "fs";
 import os from "os";
@@ -24,7 +25,7 @@ import { backupConfig } from "../../backup";
 import { makeBackup, restore } from "../../backupCore";
 import type { LedgerEntry } from "../engine";
 import { RULES, RULES_VERSION } from "../rules";
-import { compute, historyStamp, markPopupsSeen, OUTPUT_VERSION, POPUP_KINDS, popupsView, quickLogDaily, sessionView, systemView, updateConfig, DAILY_SESSION_NAME } from "../service";
+import { compute, historyStamp, markPopupsSeen, OUTPUT_VERSION, POPUP_KINDS, popupsView, progressView, quickLogDaily, sessionView, systemView, updateConfig, DAILY_SESSION_NAME } from "../service";
 import { scrollsFor } from "../scrolls";
 import { cleanOverrides, ensureSystemTables, getConfig, readCache, saveConfig, SCHEMA_SETTING, SYSTEM_SCHEMA_VERSION, writeCache } from "../store";
 import { addDays, localDay } from "../../tz";
@@ -308,7 +309,7 @@ describe("Home and Quests data (R3)", () => {
     const now = "2026-12-16T23:30:00Z"; // already Thursday Dec 17 in Athens
     updateConfig(1, { enabled: true, tz: "Europe/Athens", startDate: "2026-12-01" }, now);
     let v = systemView(1, { now });
-    expect(v.configured && v.bodyweight).toEqual({ latest: null, avg7: null, count7: 0 });
+    expect(v.configured && v.bodyweight).toEqual({ latest: null, avg7: null, count7: 0, target: null, laneStatus: null, pace: null });
     const weigh = (date: string, kg: number | null) =>
       db.prepare("INSERT INTO body_entries (user_id, date, weight_kg, measurements) VALUES (1, ?, ?, '{}')").run(date, kg);
     weigh("2026-12-09", 78.0); // outside the 7 days ending Dec 17
@@ -523,5 +524,92 @@ describe("live view and finish tally (R4)", () => {
     updateConfig(1, { enabled: true }, nowIso());
     expect(statusOf(() => sessionView(1, sid))).toBe(200);
     expect(statusOf(() => sessionView(1, 999_999))).toBe(404);
+  });
+});
+
+describe("bodyweight target and Progress (R6, SPEC §11, §14)", () => {
+  const weigh = (date: string, kg: number | null, userId = 1) =>
+    db.prepare("INSERT INTO body_entries (user_id, date, weight_kg, measurements) VALUES (?, ?, ?, '{}')").run(userId, date, kg);
+  const target = () => getConfig(db, 1)?.bodyweightTarget;
+
+  it("stores the target in the overrides, its lane starting today in the System's zone", () => {
+    const now = "2026-12-16T23:30:00Z"; // already Thursday Dec 17 in Athens
+    updateConfig(1, { enabled: true, tz: "Europe/Athens", startDate: "2026-12-01" }, now);
+    weigh("2026-12-14", 78.0);
+    weigh("2026-12-16", 78.4);
+    const v = updateConfig(1, { bodyweightTarget: { goalKg: 80, ratePerWeek: 0.25 } }, now);
+    if (!v.configured) throw new Error();
+    expect(v.config.bodyweightTarget).toEqual({ goalKg: 80, ratePerWeek: 0.25, setOn: "2026-12-17" });
+    const raw = db.prepare("SELECT overrides FROM system_config WHERE user_id = 1").get() as { overrides: string };
+    expect(JSON.parse(raw.overrides).bodyweightTarget).toEqual({ goalKg: 80, ratePerWeek: 0.25, setOn: "2026-12-17" });
+    // Home's card: the lane starts at today's 7-day average, 78.2; two weigh-ins are too few for a pace.
+    expect(v.bodyweight).toMatchObject({ target: { goalKg: 80 }, laneStatus: "in", pace: { kind: "unknown" } });
+  });
+
+  it("keeps the lane's day for the same numbers, restarts it for new ones, and clears with null", () => {
+    updateConfig(1, { enabled: true }, "2026-12-01T10:00:00Z");
+    weigh("2026-11-30", 78);
+    updateConfig(1, { bodyweightTarget: { goalKg: 80, ratePerWeek: 0.25 } }, "2026-12-01T10:00:00Z");
+    updateConfig(1, { bodyweightTarget: { goalKg: 80.001, ratePerWeek: 0.25 } }, "2026-12-10T10:00:00Z"); // the same, rounded
+    updateConfig(1, { weeklyTarget: 3 }, "2026-12-11T10:00:00Z");
+    expect(target()).toEqual({ goalKg: 80, ratePerWeek: 0.25, setOn: "2026-12-01" });
+    updateConfig(1, { bodyweightTarget: { goalKg: 80, ratePerWeek: 0.5 } }, "2026-12-12T10:00:00Z");
+    expect(target()).toEqual({ goalKg: 80, ratePerWeek: 0.5, setOn: "2026-12-12" });
+    updateConfig(1, { bodyweightTarget: null }, "2026-12-13T10:00:00Z");
+    expect(target()).toBeUndefined();
+  });
+
+  it("rejects bad targets with a 400 and saves nothing", () => {
+    updateConfig(1, { enabled: true }, nowIso());
+    weigh(today(), 78);
+    for (const t of [
+      { goalKg: 20, ratePerWeek: 0.25 }, { goalKg: 400, ratePerWeek: 0.25 }, { goalKg: "80", ratePerWeek: 0.25 }, { goalKg: 80 },
+      { goalKg: 80, ratePerWeek: 0 }, { goalKg: 80, ratePerWeek: 0.01 }, { goalKg: 80, ratePerWeek: 2 }, { goalKg: 80, ratePerWeek: Number.NaN },
+      { goalKg: 80, ratePerWeek: -0.25 }, // the goal is above 78: the rate has to gain
+      { goalKg: 75, ratePerWeek: 0.25 }, // the goal is below: it has to lose
+      "80", 5, [],
+    ]) expect(statusOf(() => updateConfig(1, { bodyweightTarget: t }))).toBe(400);
+    expect(target()).toBeUndefined();
+    expect(statusOf(() => updateConfig(1, { bodyweightTarget: { goalKg: 75, ratePerWeek: -0.5 } }))).toBe(200);
+  });
+
+  it("takes either sign before the first weigh-in, and ignores a malformed stored target", () => {
+    updateConfig(1, { enabled: true }, nowIso());
+    expect(statusOf(() => updateConfig(1, { bodyweightTarget: { goalKg: 70, ratePerWeek: 0.25 } }))).toBe(200);
+    db.prepare("UPDATE system_config SET overrides = ? WHERE user_id = 1")
+      .run(JSON.stringify({ weeklyTarget: 3, bodyweightTarget: { goalKg: 80, ratePerWeek: 0, setOn: "2026-12-01" } }));
+    expect(getConfig(db, 1)?.weeklyTarget).toBe(3);
+    expect(target()).toBeUndefined();
+    expect(cleanOverrides({ bodyweightTarget: { goalKg: 80, ratePerWeek: -0.5, setOn: "2026-12-01" } }))
+      .toEqual({ bodyweightTarget: { goalKg: 80, ratePerWeek: -0.5, setOn: "2026-12-01" } });
+    expect(cleanOverrides({ bodyweightTarget: { goalKg: 80, ratePerWeek: 0.5, setOn: "1 Dec" } })).toEqual({});
+  });
+
+  it("serves the chart and the history in the System's zone, each day with its workout XP", () => {
+    const now = "2026-12-16T23:30:00Z"; // Dec 17 in Athens
+    updateConfig(1, { enabled: true, tz: "Europe/Athens", startDate: "2026-12-01" }, now);
+    weigh("2026-12-10", 78.0);
+    weigh("2026-12-17", 78.6);
+    weigh("2026-12-17", 99, 2); // another user's
+    const sid = benched("2026-12-16T22:30:00Z"); // 00:30 on Dec 17 in Athens
+    logged("2026-12-15T10:00:00Z", E_DAILY, DAILY_SESSION_NAME); // the quick-log session isn't a workout
+    const p = progressView(1, { weeks: 12, now });
+    expect(p).toMatchObject({ today: "2026-12-17", enabled: true });
+    expect(p.bodyweight.points.map(x => [x.date, x.kg])).toEqual([["2026-12-10", 78], ["2026-12-17", 78.6]]);
+    expect(p.history.map(h => [h.day, h.sessions.map(x => x.id), h.sets])).toEqual([["2026-12-17", [sid], 4]]);
+    const ledger = compute(1, now)!.result.ledger.filter(e => e.day === "2026-12-17");
+    const workoutXp = ledger.filter(e => e.kind.startsWith("workout_")).reduce((n, e) => n + e.xp, 0);
+    expect(ledger.some(e => e.kind === "weigh_in")).toBe(true); // booked that day, but not workout XP
+    expect(workoutXp).toBeGreaterThan(0);
+    expect(p.history[0].xp).toBe(workoutXp);
+  });
+
+  it("works before the System is set up, in the page's zone, with no target or XP", () => {
+    weigh("2026-12-17", 80);
+    benched("2026-12-16T22:30:00Z");
+    const p = progressView(1, { weeks: 0, tz: "Europe/Athens", now: "2026-12-16T23:30:00Z" });
+    expect(p).toMatchObject({ today: "2026-12-17", enabled: false, bodyweight: { total: 1, target: null } });
+    expect(p.history.map(h => [h.day, h.xp])).toEqual([["2026-12-17", null]]);
+    expect(getConfig(db, 1)).toBeNull();
   });
 });

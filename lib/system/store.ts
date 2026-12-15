@@ -7,7 +7,8 @@
 // can use an in-memory database.
 
 import type Database from "better-sqlite3";
-import { DAILY_PARTS, WEEKLY_TARGET, type DailyPart } from "./rules";
+import { BODYWEIGHT, DAILY_PARTS, WEEKLY_TARGET, type DailyPart } from "./rules";
+import type { BodyweightTarget } from "./bodyweight";
 import type { DailyMapping, EngineResult, Pause, SystemConfig } from "./engine";
 import type { LoadoutSet } from "./loadouts";
 
@@ -80,6 +81,8 @@ export type SystemOverrides = {
   weightedVariant?: number[];
   /** SPEC §5: counted workouts a week. Absent means the default. */
   weeklyTarget?: number;
+  /** SPEC §11: goal weight and weekly rate (kg), and the local day they were set. Absent: no target. */
+  bodyweightTarget?: BodyweightTarget;
 };
 
 export type StoredConfig = SystemConfig & { updatedAt: string };
@@ -88,6 +91,17 @@ type ConfigRow = { enabled: number; start_date: string; tz: string; pauses: stri
 
 function parseJson<T>(s: string, fallback: T): T {
   try { return JSON.parse(s) as T; } catch { return fallback; }
+}
+
+/** A stored bodyweight target, if it is well formed and inside the accepted bounds; null otherwise. */
+export function cleanBodyweightTarget(v: unknown): BodyweightTarget | null {
+  if (!v || typeof v !== "object") return null;
+  const { goalKg, ratePerWeek, setOn } = v as Record<string, unknown>;
+  const { goalKg: g, ratePerWeek: r } = BODYWEIGHT;
+  if (typeof goalKg !== "number" || !Number.isFinite(goalKg) || goalKg < g.min || goalKg > g.max) return null;
+  if (typeof ratePerWeek !== "number" || !Number.isFinite(ratePerWeek) || Math.abs(ratePerWeek) < r.min || Math.abs(ratePerWeek) > r.max) return null;
+  if (typeof setOn !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(setOn)) return null;
+  return { goalKg, ratePerWeek, setOn };
 }
 
 /** Keeps only well-formed parts of a stored override, so a bad row can't break the engine. */
@@ -108,6 +122,8 @@ export function cleanOverrides(o: unknown): SystemOverrides {
   if (wv && wv.length) out.weightedVariant = wv;
   const t = src.weeklyTarget;
   if (typeof t === "number" && Number.isInteger(t) && t >= WEEKLY_TARGET.min && t <= WEEKLY_TARGET.max) out.weeklyTarget = t;
+  const bt = cleanBodyweightTarget(src.bodyweightTarget);
+  if (bt) out.bodyweightTarget = bt;
   return out;
 }
 
@@ -128,7 +144,9 @@ export function getConfig(database: Database.Database, userId: number): StoredCo
 }
 
 export function saveConfig(database: Database.Database, userId: number, c: SystemConfig, now: string) {
-  const overrides = cleanOverrides({ dailyMap: c.dailyMap, weightedVariant: c.weightedVariant, weeklyTarget: c.weeklyTarget });
+  const overrides = cleanOverrides({
+    dailyMap: c.dailyMap, weightedVariant: c.weightedVariant, weeklyTarget: c.weeklyTarget, bodyweightTarget: c.bodyweightTarget,
+  });
   database.prepare(`INSERT INTO system_config (user_id, enabled, start_date, tz, pauses, overrides, updated_at)
     VALUES (?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(user_id) DO UPDATE SET enabled = excluded.enabled, start_date = excluded.start_date, tz = excluded.tz,

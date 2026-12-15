@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import { CreateExercise, muscleLabel } from "@/app/components/ExercisePicker";
 import { useApi } from "@/lib/client";
 import { EQUIPMENT, MUSCLES } from "@/lib/exerciseSeed";
+import { dayShort } from "@/lib/system/display";
+import { localDay } from "@/lib/tz";
 import type { ExerciseDTO } from "@/lib/types";
 
 type Ex = ExerciseDTO & { timesDone: number; lastDone: string | null };
@@ -18,6 +20,7 @@ export default function ExercisesPage() {
   const [equip, setEquip] = useState<string | null>(null);
   const [sort, setSort] = useState<"name" | "used">("name");
   const [creating, setCreating] = useState(false);
+  const tz = useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC", []);
 
   const list = useMemo(() => {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
@@ -33,37 +36,38 @@ export default function ExercisesPage() {
         <div><h1 className="dash-title">Exercises</h1><p className="dash-subtitle">{data?.length ?? "…"} in your library</p></div>
         <button className="btn-primary" onClick={() => setCreating(true)}>+ New</button>
       </div>
-      <div className="flex gap-2">
-        <input className="form-input" placeholder="Search" value={q} onChange={e => setQ(e.target.value)} />
-        <div className="seg">
-          <button className={sort === "name" ? "on" : ""} onClick={() => setSort("name")}>A–Z</button>
-          <button className={sort === "used" ? "on" : ""} onClick={() => setSort("used")}>Most used</button>
+      {/* Compact (R6): search and sort on one row, muscle and equipment as two pickers, then one flat list. */}
+      <div className="ex-filters">
+        <input className="form-input" type="search" placeholder="Search" aria-label="Search exercises" value={q} onChange={e => setQ(e.target.value)} />
+        <div className="seg" role="group" aria-label="Sort">
+          <button className={sort === "name" ? "on" : ""} aria-pressed={sort === "name"} onClick={() => setSort("name")}>A–Z</button>
+          <button className={sort === "used" ? "on" : ""} aria-pressed={sort === "used"} onClick={() => setSort("used")}>Most used</button>
         </div>
+        <select className="form-select" aria-label="Muscle" value={muscle ?? ""} onChange={e => setMuscle(e.target.value || null)}>
+          <option value="">All muscles</option>
+          {MUSCLES.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
+        </select>
+        <select className="form-select" aria-label="Equipment" value={equip ?? ""} onChange={e => setEquip(e.target.value || null)}>
+          <option value="">Any equipment</option>
+          {EQUIPMENT.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
+        </select>
       </div>
-      <div className="chip-scroll">
-        <button className={`filter-chip ${!muscle ? "active" : ""}`} onClick={() => setMuscle(null)}>All muscles</button>
-        {MUSCLES.map(m => <button key={m.id} className={`filter-chip ${muscle === m.id ? "active" : ""}`} onClick={() => setMuscle(muscle === m.id ? null : m.id)}>{m.label}</button>)}
-      </div>
-      <div className="chip-scroll" style={{ marginBottom: 14 }}>
-        <button className={`filter-chip ${!equip ? "active" : ""}`} onClick={() => setEquip(null)}>Any equipment</button>
-        {EQUIPMENT.map(m => <button key={m.id} className={`filter-chip ${equip === m.id ? "active" : ""}`} onClick={() => setEquip(equip === m.id ? null : m.id)}>{m.label}</button>)}
-      </div>
-      {!data ? <div className="loading">Loading…</div> : (
-        <div className="row-list">
+      {!data ? <div className="loading">Loading…</div> : !list.length ? (
+        <div className="empty-state"><div className="empty-state-desc">No exercises match.</div></div>
+      ) : (
+        <ul className="list">
           {list.map(e => (
-            <Link key={e.id} href={`/exercises/${e.id}`} className="row-card">
-              <div className="row-top">
-                <span className="row-title">{e.displayName}</span>
-                {!e.isBuiltin && <span className="badge badge-purple">Custom</span>}
-              </div>
-              <div className="row-stats">
-                <span>{e.primary.map(muscleLabel).join(", ") || "—"}</span>
-                {e.timesDone > 0 && <span><b>{e.timesDone}</b>× · last {new Date(e.lastDone!).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span>}
-              </div>
-            </Link>
+            <li key={e.id}>
+              <Link href={`/exercises/${e.id}`} className="list-row ex-row">
+                <div>
+                  <div className="list-title">{e.displayName}{!e.isBuiltin && <span className="badge badge-purple ex-custom">Custom</span>}</div>
+                  <div className="list-sub">{e.primary.map(muscleLabel).join(", ") || "—"}{e.timesDone > 0 && e.lastDone && <> · last {dayShort(localDay(e.lastDone, tz))}</>}</div>
+                </div>
+                {e.timesDone > 0 && <div className="list-val">{e.timesDone}<small>{e.timesDone === 1 ? "time" : "times"}</small></div>}
+              </Link>
+            </li>
           ))}
-          {!list.length && <div className="empty-state"><div className="empty-state-desc">No exercises match.</div></div>}
-        </div>
+        </ul>
       )}
       {creating && <CreateExercise initialName={q} onClose={() => setCreating(false)} onCreated={e => router.push(`/exercises/${e.id}`)} />}
     </div>

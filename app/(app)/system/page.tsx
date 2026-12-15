@@ -7,7 +7,7 @@ import { useMe } from "@/app/components/MeContext";
 import { useShell } from "@/app/components/ShellContext";
 import { api } from "@/lib/client";
 import { dayText, dayWeekday, decayNote } from "@/lib/system/display";
-import { fmtWeight } from "@/lib/units";
+import { kgText, laneLine } from "@/lib/system/progressText";
 import { SystemPopups } from "./Popups";
 import { DailyScroll, Flame, Medal, Momentum, RankMark, Scroll, Seal, useSystem, WeeklyQuests, Window, XpBar, type Ready, type View } from "./ui";
 
@@ -103,7 +103,7 @@ function TrainAction() {
   );
 }
 
-/** SPEC §14: the latest weigh-in and the 7-day average. The target lane comes with R6. */
+/** SPEC §14: the latest weigh-in, the 7-day average and, with a target, where it sits against the lane (§11). */
 function Bodyweight({ data }: { data: Ready }) {
   const { me } = useMe();
   const hid = useId();
@@ -118,18 +118,22 @@ function Bodyweight({ data }: { data: Ready }) {
       {bw.latest ? (
         <div className="sys-bw-row">
           <div>
-            <div className="sys-bw-num">{fmtWeight(bw.latest.weightKg, unit)} <small>{unit}</small></div>
+            <div className="sys-bw-num">{kgText(bw.latest.weightKg, unit)} <small>{unit}</small></div>
             <div className="sys-muted" style={{ marginTop: 0 }}>Weighed in {dayWeekday(bw.latest.date)}</div>
           </div>
           <div className="sys-bw-side">
             {bw.avg7 != null
-              ? <>7-day avg <b>{fmtWeight(bw.avg7, unit)} {unit}</b><br />{bw.count7} {bw.count7 === 1 ? "weigh-in" : "weigh-ins"}</>
+              ? <>7-day avg <b>{kgText(bw.avg7, unit)} {unit}</b><br />{bw.count7} {bw.count7 === 1 ? "weigh-in" : "weigh-ins"}</>
               : <>No weigh-ins<br />in the last 7 days</>}
           </div>
         </div>
       ) : (
         <p className="sys-muted" style={{ marginTop: 0 }}>No weigh-ins yet. Three a week clears Know your body.</p>
       )}
+      <Link href="/progress" className="sys-bw-target">
+        <span>{laneLine(bw.target, bw.laneStatus, bw.pace, unit) ?? "The graph, and a target to aim for"}</span>
+        <Icon name="chevron" size={16} />
+      </Link>
     </section>
   );
 }

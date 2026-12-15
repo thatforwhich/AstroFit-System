@@ -74,3 +74,16 @@ describe("rules: rank names (SPEC §8, §13)", () => {
     expect(new Set(Object.values(RANK_NAMES)).size).toBe(RANKS.length);
   });
 });
+
+describe("rules: bodyweight target (SPEC §11)", () => {
+  it("averages 7 days and takes the trend over the last 4 weeks", () => {
+    expect(RULES.bodyweight).toMatchObject({ avgDays: 7, trendDays: 28 });
+  });
+
+  it("bounds a target's goal and weekly rate", () => {
+    const { goalKg, ratePerWeek } = RULES.bodyweight;
+    expect(goalKg.min).toBeLessThan(goalKg.max);
+    expect(ratePerWeek.min).toBeGreaterThan(0);
+    expect(ratePerWeek.min).toBeLessThan(ratePerWeek.max);
+  });
+});

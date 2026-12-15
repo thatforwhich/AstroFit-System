@@ -39,6 +39,8 @@ export type SnapshotSet = {
 export type SnapshotCardio = {
   blockId: number;
   durationS: number | null;
+  /** Meters, or null when none was logged (Progress history only). */
+  distanceM: number | null;
 };
 
 export type SnapshotSession = {
@@ -116,14 +118,14 @@ export function loadSnapshot(database: Database.Database, userId: number): Snaps
   }
 
   const cardioRows = database.prepare(
-    `SELECT b.id block_id, b.session_id, c.duration_s
+    `SELECT b.id block_id, b.session_id, c.duration_s, c.distance_m
      FROM cardio c
      JOIN blocks b ON b.id = c.block_id
      JOIN sessions s ON s.id = b.session_id
      WHERE s.user_id = ? AND b.kind = 'cardio' AND c.done = 1
      ORDER BY b.session_id, b.position, b.id`,
-  ).all(userId) as { block_id: number; session_id: number; duration_s: number | null }[];
-  for (const r of cardioRows) byId.get(r.session_id)?.cardio.push({ blockId: r.block_id, durationS: r.duration_s });
+  ).all(userId) as { block_id: number; session_id: number; duration_s: number | null; distance_m: number | null }[];
+  for (const r of cardioRows) byId.get(r.session_id)?.cardio.push({ blockId: r.block_id, durationS: r.duration_s, distanceM: r.distance_m });
 
   const bodyEntries = (database.prepare(
     `SELECT id, date, weight_kg FROM body_entries WHERE user_id = ? ORDER BY date, id`,

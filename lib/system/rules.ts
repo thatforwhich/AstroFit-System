@@ -101,6 +101,25 @@ export const WEEKLY_TARGET = { min: 1, max: 7, default: 4 };
 /** SPEC §10b: finished cardio blocks of at least `minMinutes` give `xpPerMinute`, at most `maxPerDay` a local day. */
 export const CARDIO = { minMinutes: 10, xpPerMinute: 1, maxPerDay: 45 };
 
+/**
+ * SPEC §11: the bodyweight target, display only (no XP). The 7-day average is today and the 6 days
+ * before. "At this pace" extrapolates a least-squares line through the weigh-ins of the last
+ * `trendDays` days, which needs `minTrendWeighIns` of them spanning `minTrendSpanDays` or more.
+ * The lane is drawn `laneHalfWidthKg` either side of its line; a 7-day average inside that is "in
+ * the lane". A goal more than `maxPaceDays` away at the current pace isn't given a date. `goalKg`
+ * and `ratePerWeek` (its size, either sign) bound what the config accepts.
+ */
+export const BODYWEIGHT = {
+  avgDays: 7,
+  trendDays: 28,
+  minTrendWeighIns: 3,
+  minTrendSpanDays: 7,
+  laneHalfWidthKg: 0.25,
+  maxPaceDays: 730,
+  goalKg: { min: 30, max: 300 },
+  ratePerWeek: { min: 0.05, max: 1.5 },
+};
+
 /** SPEC §5: the wildcard weekly quest, rotating by ISO week number (week mod 4 picks the index). "extra": one counted workout more than the weekly target. */
 export type Wildcard = "record" | "volume" | "rpe" | "extra";
 export const WILDCARDS: readonly Wildcard[] = ["record", "volume", "rpe", "extra"];
@@ -224,6 +243,7 @@ export const RULES = {
   momentum: MOMENTUM,
   weeklyTarget: WEEKLY_TARGET,
   cardio: CARDIO,
+  bodyweight: BODYWEIGHT,
   wildcards: WILDCARDS,
   weekly: WEEKLY_XP,
   weeklyWeighIns: WEEKLY_WEIGH_INS,
