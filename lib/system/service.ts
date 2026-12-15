@@ -9,21 +9,21 @@ import { db, nowIso } from "../db";
 import { addLiftBlock, addSet, createSession, deleteSet, getSession, updateSet } from "../repo/sessions";
 import type { UserRow } from "../api";
 import { addDays, localDay, safeTz } from "../tz";
-import { resolveDailyMapping, runEngine, type EngineResult, type LedgerEntry, type LedgerKind, type Pause, type SystemConfig } from "./engine";
+import { resolveDailyMapping, runEngine, weeklyTargetOf, type EngineResult, type LedgerEntry, type LedgerKind, type Pause, type SystemConfig } from "./engine";
 import { DAILY_PARTS, RULES, RULES_VERSION, type DailyPart } from "./rules";
 import { remaining } from "./notify";
 import { loadSnapshot, type Snapshot } from "./snapshot";
 import {
-  cleanOverrides, ensureSystemTables, getConfig, markSeen, readCache, saveConfig, seenKeys, writeCache, type StoredConfig,
+  ensureSystemTables, getConfig, markSeen, readCache, saveConfig, seenKeys, writeCache, type StoredConfig,
 } from "./store";
 
 /** Name of the session the quick-log button creates or extends. */
 export const DAILY_SESSION_NAME = "Daily Quest";
 
-/** Ledger kinds that pop up as a System window when the page opens (SPEC §10). */
+/** Ledger kinds that pop up as a System window when the page opens (SPEC §13). */
 export const POPUP_KINDS: readonly LedgerKind[] = [
   "level_up", "rank_up", "rank_down", "rank_decay", "trial_cleared", "comeback",
-  "decay_warning", "daily_missed", "penalty_failed", "plan_missed",
+  "decay_warning", "daily_missed", "penalty_failed", "week_short",
 ];
 /** At most this many popups at once; older unseen ones are still listed in the ledger. */
 export const MAX_POPUPS = 5;
@@ -37,7 +37,7 @@ const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const isDay = (s: unknown): s is string => typeof s === "string" && DAY_RE.test(s) && addDays(s, 0) === s;
 
 /**
- * SPEC §10's history stamp. A hash of the snapshot itself rather than max(done_at, ended_at, body id):
+ * SPEC §15's history stamp. A hash of the snapshot itself rather than max(done_at, ended_at, body id):
  * that also catches edits and deletes, which don't move any maximum. Today is part of it because
  * the result depends on it, and so is the config.
  */
@@ -106,13 +106,13 @@ export function systemView(userId: number, opts: { offset?: number; now?: string
     today: c.today,
     config: {
       enabled: config.enabled, startDate: config.startDate, tz: config.tz, pauses: config.pauses ?? [],
-      dailyMap: config.dailyMap ?? {}, weightedVariant: config.weightedVariant ?? [],
+      dailyMap: config.dailyMap ?? {}, weightedVariant: config.weightedVariant ?? [], weeklyTarget: weeklyTargetOf(config, RULES),
     },
     state: result.state,
     daily: result.today,
     penalty: result.penalty,
-    plan: result.plan,
-    makeUp: result.makeUp,
+    workout: result.workout,
+    weeklyTarget: result.weeklyTarget,
     week: result.week,
     trials: result.trials,
     stats: result.stats,
@@ -141,11 +141,13 @@ export function markPopupsSeen(userId: number, p: { keys?: unknown; all?: unknow
 // ── Config ──────────────────────────────────────────────────────────────────
 
 const MAX_PAUSE_DAYS = RULES.pause.maxDaysPerQuarter;
+const { min: MIN_TARGET, max: MAX_TARGET } = RULES.weeklyTarget;
 
 /**
  * PUT /api/system/config. Fields are optional; only the ones sent change.
  * - enabled, startDate (YYYY-MM-DD), tz (IANA name)
  * - dailyMap: { pushup?: id[] | null, ... } (null or [] clears a part's override), weightedVariant: id[]
+ * - weeklyTarget: counted workouts a week, a whole number from 1 to 7
  * - addPause: { start, end } declared today; removePause: start of a pause that hasn't begun
  * The first call creates the config: tz defaults to UTC and startDate to today in that zone.
  */
@@ -166,6 +168,7 @@ export function updateConfig(userId: number, body: Record<string, unknown>, now 
     pauses: [...(prev?.pauses ?? [])],
     dailyMap: { ...(prev?.dailyMap ?? {}) },
     weightedVariant: prev?.weightedVariant,
+    weeklyTarget: prev?.weeklyTarget,
   };
 
   if (body.enabled !== undefined) {
@@ -175,6 +178,13 @@ export function updateConfig(userId: number, body: Record<string, unknown>, now 
   if (body.startDate !== undefined) {
     if (!isDay(body.startDate)) throw bad("startDate must be a YYYY-MM-DD day");
     next.startDate = body.startDate;
+  }
+  if (body.weeklyTarget !== undefined) {
+    const t = body.weeklyTarget;
+    if (typeof t !== "number" || !Number.isInteger(t) || t < MIN_TARGET || t > MAX_TARGET) {
+      throw bad(`weeklyTarget must be a whole number from ${MIN_TARGET} to ${MAX_TARGET}`);
+    }
+    next.weeklyTarget = t;
   }
 
   const known = new Set(loadSnapshot(db, userId).exercises.map(e => e.id));
@@ -215,8 +225,8 @@ export function updateConfig(userId: number, body: Record<string, unknown>, now 
     next.pauses!.splice(i, 1);
   }
 
-  const clean = cleanOverrides({ dailyMap: next.dailyMap, weightedVariant: next.weightedVariant });
-  saveConfig(db, userId, { ...next, dailyMap: clean.dailyMap, weightedVariant: clean.weightedVariant }, now);
+  // saveConfig keeps only well-formed overrides (cleanOverrides).
+  saveConfig(db, userId, next, now);
   return systemView(userId, { now });
 }
 

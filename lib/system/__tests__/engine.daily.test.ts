@@ -175,8 +175,8 @@ describe("daily quest: exercise mapping (SPEC §3)", () => {
   it("a custom 'sit up' matches regardless of case and spacing; built-ins need the exact name and equipment", () => {
     const ex = [
       ...EXERCISES.filter(e => e.id !== EX.sitUp),
-      { id: 200, name: "  SIT UP ", equipment: "other", isBuiltin: false, createdBy: 1, logType: "reps", pattern: null },
-      { id: 201, name: "Push Up", equipment: "bodyweight", isBuiltin: false, createdBy: 1, logType: "reps", pattern: null },
+      { id: 200, name: "  SIT UP ", equipment: "other", isBuiltin: false, createdBy: 1, logType: "reps", pattern: null, primaryMuscle: "abs" },
+      { id: 201, name: "Push Up", equipment: "bodyweight", isBuiltin: false, createdBy: 1, logType: "reps", pattern: null, primaryMuscle: "chest" },
     ];
     const m = resolveDailyMapping(ex);
     expect(m.situp).toEqual([EX.crunch, 200]);

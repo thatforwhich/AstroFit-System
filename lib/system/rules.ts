@@ -191,7 +191,7 @@ export const STATS = {
 };
 
 /**
- * SPEC §11 (M5): System push notifications. Times are local wall-clock "HH:MM" in the user's zone.
+ * SPEC §16 M5: System push notifications. Times are local wall-clock "HH:MM" in the user's zone.
  * They only decide when a push goes out; they never change the ledger.
  */
 export const PUSH = {

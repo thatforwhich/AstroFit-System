@@ -1,13 +1,13 @@
 // The System's own storage: `system_*` tables in AstroFit's database, created idempotently on
 // first use. Deliberately NOT in upstream's MIGRATIONS (which would collide with upstream's future
 // migrations and make backups unreadable to upstream builds). Never create a table named
-// `xp_events`: upstream treats a DB containing it as v1 and converts it on boot. See SPEC.md §10.
+// `xp_events`: upstream treats a DB containing it as v1 and converts it on boot. See SPEC.md §15.
 //
 // Every function takes the database as a parameter, so nothing opens the DB on import and tests
 // can use an in-memory database.
 
 import type Database from "better-sqlite3";
-import { DAILY_PARTS, type DailyPart } from "./rules";
+import { DAILY_PARTS, WEEKLY_TARGET, type DailyPart } from "./rules";
 import type { DailyMapping, EngineResult, Pause, SystemConfig } from "./engine";
 
 /** Bump when the shape of the `system_*` tables changes, and add a step to `STEPS`. */
@@ -67,6 +67,8 @@ export function ensureSystemTables(database: Database.Database) {
 export type SystemOverrides = {
   dailyMap?: Partial<DailyMapping>;
   weightedVariant?: number[];
+  /** SPEC §5: counted workouts a week. Absent means the default. */
+  weeklyTarget?: number;
 };
 
 export type StoredConfig = SystemConfig & { updatedAt: string };
@@ -93,6 +95,8 @@ export function cleanOverrides(o: unknown): SystemOverrides {
   }
   const wv = ids(src.weightedVariant);
   if (wv && wv.length) out.weightedVariant = wv;
+  const t = src.weeklyTarget;
+  if (typeof t === "number" && Number.isInteger(t) && t >= WEEKLY_TARGET.min && t <= WEEKLY_TARGET.max) out.weeklyTarget = t;
   return out;
 }
 
@@ -113,7 +117,7 @@ export function getConfig(database: Database.Database, userId: number): StoredCo
 }
 
 export function saveConfig(database: Database.Database, userId: number, c: SystemConfig, now: string) {
-  const overrides = cleanOverrides({ dailyMap: c.dailyMap, weightedVariant: c.weightedVariant });
+  const overrides = cleanOverrides({ dailyMap: c.dailyMap, weightedVariant: c.weightedVariant, weeklyTarget: c.weeklyTarget });
   database.prepare(`INSERT INTO system_config (user_id, enabled, start_date, tz, pauses, overrides, updated_at)
     VALUES (?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(user_id) DO UPDATE SET enabled = excluded.enabled, start_date = excluded.start_date, tz = excluded.tz,

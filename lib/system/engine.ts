@@ -290,7 +290,7 @@ export function runEngine(snapshot: Snapshot, config: SystemConfig, today: strin
   const counted = new Set<string>();
   if (running) for (const [day, d] of days) if (d.workout.counts && day >= config.startDate && day <= today && !paused.has(day)) counted.add(day);
   const recordDays = new Set<string>();
-  for (const [day, d] of days) if (d.records.length > 0 && day >= config.startDate && day <= today) recordDays.add(day);
+  for (const [day, d] of days) if (d.records.length > 0 && day >= config.startDate && day <= today && !paused.has(day)) recordDays.add(day);
 
   const progress: StatsProgress = { dailyCleared: new Set(), paused, rankOn: new Map() };
   const statsAt = statsCalculator({ snapshot, tz, startDate: config.startDate, counted, target, totalsByDay, dailyExercises, history, rules });
@@ -432,7 +432,7 @@ export function runEngine(snapshot: Snapshot, config: SystemConfig, today: strin
         if (w === thisWeek && day === addDays(w, 6) && over && !status.shortfallExempt && short > 0) {
           apply({
             key: `week_short:${w}`, day, kind: "week_short", xp: short * rules.penalty.weekShortXp,
-            reason: `Weekly target missed: ${status.workouts} of ${status.target} workouts`,
+            reason: `Weekly target missed: ${status.workouts} of ${status.target} workout${status.target === 1 ? "" : "s"}`,
           });
         }
       }

@@ -30,9 +30,10 @@ describe("XP and levels (SPEC §7)", () => {
   it("a weigh-in can be what tips you over a level", () => {
     // 100 (daily) + 4 weigh-ins = 140, and the 5th crosses 150. At most 2 weigh-ins per week, so
     // "Know your body" (3 in a week, SPEC §5) never adds to it.
-    // Penalty losses are switched off here so the missed dailies don't take XP back (M3).
+    // Penalty losses are switched off here so the missed dailies (M3) and the week without
+    // workouts (R2, SPEC §6.2) don't take XP back.
     const weighIns = ["2026-12-05", "2026-12-06", "2026-12-07", "2026-12-08"];
-    const rules = { ...RULES, penalty: { ...RULES.penalty, dailyFailXp: 0 } };
+    const rules = { ...RULES, penalty: { ...RULES.penalty, dailyFailXp: 0, weekShortXp: 0 } };
     const r = runEngine(snap(clearedDays("2026-12-01", 1), weighIns), cfg(), "2026-12-14", rules);
     expect(r.state.totalXp).toBe(140);
     expect(r.state.level).toBe(1);
@@ -50,7 +51,9 @@ describe("XP and levels (SPEC §7)", () => {
   });
 
   it("a month of dailies lands where the curve says", () => {
-    const r = runEngine(snap(clearedDays("2026-12-01", 31)), cfg(), "2026-12-31");
+    // Dailies only, so the weekly shortfall (SPEC §6.2) is switched off here; the next test counts it.
+    const rules = { ...RULES, penalty: { ...RULES.penalty, weekShortXp: 0 } };
+    const r = runEngine(snap(clearedDays("2026-12-01", 31)), cfg(), "2026-12-31", rules);
     // 31 dailies (3100) + streak bonuses at 7 and 30 days (200 + 1000) + "Seven for seven" in the
     // three full weeks starting Dec 7, 14 and 21 (900). The week holding the start date can't clear it.
     // M3: level 10 is reached on Dec 30 with a 30-day streak, which clears the rank D trial, so
@@ -61,6 +64,18 @@ describe("XP and levels (SPEC §7)", () => {
     // T(10) = 4950, T(11) = 6000.
     expect(r.state.level).toBe(10);
     expect(r.ledger.filter(e => e.kind === "level_up")).toHaveLength(9);
+  });
+
+  it("the same month without a workout: the weekly shortfall takes XP back, but never a level", () => {
+    const r = runEngine(snap(clearedDays("2026-12-01", 31)), cfg(), "2026-12-31");
+    // Each full week is 4 workouts short (−400), applied after that Sunday's Seven for seven and cut by
+    // the XP floor: 1800 → 1750 (level 6), 2750 → 2400 (level 7), 3400 → 3150 (level 8).
+    expect(r.ledger.filter(e => e.kind === "week_short").map(e => `${e.day}:${e.xp}`)).toEqual(["2026-12-13:-50", "2026-12-20:-350", "2026-12-27:-250"]);
+    // Then 4 more dailies and the 30-day streak: 3150 + 400 + 1000 = 4550, level 9. Level 10 isn't
+    // reached, so there is no rank D trial and Dec 31's E daily clears.
+    expect(r.state).toMatchObject({ totalXp: 4550, level: 9, rank: "E", streak: 31 });
+    expect(r.today).toMatchObject({ rank: "E", status: "cleared" });
+    expect(r.ledger.filter(e => e.kind === "level_up").map(e => e.level)).toEqual([2, 3, 4, 5, 6, 7, 8, 9]);
   });
 
   it("ledger entry keys are unique", () => {

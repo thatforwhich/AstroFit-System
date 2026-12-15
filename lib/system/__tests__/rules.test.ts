@@ -40,3 +40,29 @@ describe("rules: daily targets (SPEC §3)", () => {
     expect(RULES_VERSION).toBeGreaterThanOrEqual(1);
   });
 });
+
+describe("rules: spec v2 (SPEC §4, §5, §10b)", () => {
+  it("is rules version 5", () => {
+    expect(RULES_VERSION).toBe(5);
+  });
+
+  it("workout quests and effort match SPEC §4", () => {
+    expect(RULES.workout).toEqual({
+      minLoadedSets: 4, showUp: 40, loadout: 25,
+      effort: { perInol: 25, max: 150, maxIntensity: 95, exerciseInolCap: 2.0, muscleInolCap: 3.0 },
+      beatLastTime: 25, beatLastTimeMax: 100, record: 50, recordMax: 150,
+    });
+  });
+
+  it("momentum matches SPEC §4: 1 + 0.5 × min(1, W ÷ (2 × target)) over the 14 days before", () => {
+    expect(RULES.momentum).toEqual({ days: 14, bonus: 0.5 });
+  });
+
+  it("the weekly target is 1–7, default 4 (SPEC §5)", () => {
+    expect(RULES.weeklyTarget).toEqual({ min: 1, max: 7, default: 4 });
+  });
+
+  it("cardio gives 1 XP a minute for blocks of 10 minutes or more, at most 45 a day (SPEC §10b)", () => {
+    expect(RULES.cardio).toEqual({ minMinutes: 10, xpPerMinute: 1, maxPerDay: 45 });
+  });
+});

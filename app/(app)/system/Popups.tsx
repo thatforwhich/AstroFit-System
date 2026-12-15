@@ -20,7 +20,7 @@ export function popupTitle(e: LedgerEntry) {
     case "decay_warning": return "WARNING";
     case "daily_missed": return "PENALTY QUEST ISSUED";
     case "penalty_failed": return "PENALTY APPLIED";
-    case "plan_missed": return "SESSION FORFEITED";
+    case "week_short": return "TARGET MISSED";
     default: return "NOTICE";
   }
 }
@@ -35,12 +35,12 @@ export function popupBody(e: LedgerEntry) {
     case "decay_warning": return `${e.reason}. Clear a quest to reset the count.`;
     case "daily_missed": return "Yesterday's daily quest was left unfinished. Today's quest is heavier. Clear it or lose XP.";
     case "penalty_failed": return `The penalty quest was not cleared. ${e.xp} XP. Your streak is broken.`;
-    case "plan_missed": return `A planned session was not done in time. ${e.xp} XP.`;
+    case "week_short": return `Weekly target missed. ${e.xp} XP.`;
     default: return e.reason;
   }
 }
 
-export const isPenaltyKind = (k: string) => ["rank_down", "rank_decay", "decay_warning", "daily_missed", "penalty_failed", "plan_missed"].includes(k);
+export const isPenaltyKind = (k: string) => ["rank_down", "rank_decay", "decay_warning", "daily_missed", "penalty_failed", "week_short"].includes(k);
 
 /** Windows that come with the level-up sound (SPEC.md §13). */
 export const isFanfareKind = (k: string) => ["level_up", "rank_up", "trial_cleared"].includes(k);
