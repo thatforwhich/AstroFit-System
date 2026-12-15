@@ -2,6 +2,8 @@ import { db, nowIso } from "../db";
 import { bad, notFound } from "../api";
 import { getActivity, getExerciseRow, listActivities, listExercises } from "./exercises";
 import { ownSession } from "./sessions";
+import { cleanLoadoutSets, workingCount, type LoadoutSet } from "../system/loadouts";
+import { readLoadoutSets, writeLoadoutSets } from "../system/store";
 import type { RoutineBlockDTO, RoutineDTO } from "../types";
 
 type RB = {
@@ -18,19 +20,23 @@ export function listRoutines(userId: number): RoutineDTO[] {
     { id: number; name: string; notes: string | null; program_id: number | null; pname: string | null; updated_at: string; last: string | null }[];
   const ex = new Map(listExercises(userId).map(e => [e.id, e]));
   const ac = new Map(listActivities(userId).map(a => [a.id, a]));
-  return rows.map(r => ({
+  const blocks = rows.map(r => db.prepare("SELECT * FROM routine_blocks WHERE routine_id = ? ORDER BY position, id").all(r.id) as RB[]);
+  // The loadouts' own numbers (SPEC §14), kept by the System for these (the user's own) blocks.
+  const own = readLoadoutSets(db, blocks.flat().map(b => b.id));
+  return rows.map((r, i) => ({
     id: r.id, name: r.name, notes: r.notes, programId: r.program_id, programName: r.pname, updatedAt: r.updated_at, lastDone: r.last,
-    blocks: (db.prepare("SELECT * FROM routine_blocks WHERE routine_id = ? ORDER BY position, id").all(r.id) as RB[]).map(b => toDTO(b, ex, ac)),
+    blocks: blocks[i].map(b => toDTO(b, ex, ac, own.get(b.id) ?? null)),
   }));
 }
 
-function toDTO(b: RB, ex: Map<number, any>, ac: Map<number, any>): RoutineBlockDTO {
+function toDTO(b: RB, ex: Map<number, any>, ac: Map<number, any>, sets: LoadoutSet[] | null): RoutineBlockDTO {
   return {
     id: b.id, kind: b.kind, superset: b.superset, exerciseId: b.exercise_id, activityTypeId: b.activity_type_id,
     exercise: b.exercise_id ? ex.get(b.exercise_id) ?? null : null,
     activity: b.activity_type_id ? ac.get(b.activity_type_id) ?? null : null,
     setsCount: b.sets_count, repMin: b.rep_min, repMax: b.rep_max, targetWeightKg: b.target_weight_kg, restS: b.rest_s,
     targetDurationS: b.target_duration_s, targetDistanceM: b.target_distance_m, notes: b.notes,
+    ...(b.kind === "lift" ? { sets } : {}),
   };
 }
 
@@ -50,11 +56,16 @@ export function writeBlocks(userId: number, routineId: number, blocks: RoutineBl
   blocks.forEach((b, i) => {
     if (b.kind === "lift") {
       if (!b.exerciseId) throw bad("Exercise missing");
-      getExerciseRow(userId, Number(b.exerciseId));
-      const sets = Math.min(20, Math.max(1, Number(b.setsCount) || 3));
+      const ex = getExerciseRow(userId, Number(b.exerciseId));
+      // The loadout's own numbers (SPEC §14; timed exercises have none). When there are some, the
+      // set count is their working sets, so Loadout complete (SPEC §4) counts what the loadout holds.
+      const own = cleanLoadoutSets(ex.log_type === "time" ? null : b.sets);
+      if (!own.ok) throw bad(own.error);
+      const sets = own.sets ? workingCount(own.sets) : Math.min(20, Math.max(1, Number(b.setsCount) || 3));
       const lo = n(b.repMin), hi = n(b.repMax);
       if (lo != null && hi != null && hi < lo) throw bad("Rep range top must be ≥ bottom");
-      ins.run(routineId, "lift", i, b.superset ?? null, b.exerciseId, null, sets, lo, hi, n(b.targetWeightKg), n(b.restS), null, null, b.notes ?? null);
+      const info = ins.run(routineId, "lift", i, b.superset ?? null, b.exerciseId, null, sets, lo, hi, n(b.targetWeightKg), n(b.restS), null, null, b.notes ?? null);
+      if (own.sets) writeLoadoutSets(db, Number(info.lastInsertRowid), own.sets);
     } else if (b.kind === "cardio") {
       if (!b.activityTypeId) throw bad("Activity missing");
       getActivity(userId, Number(b.activityTypeId));
@@ -84,7 +95,7 @@ export function updateRoutine(userId: number, id: number, p: { name?: string; no
   })();
 }
 
-/** Turn a logged workout into a routine (sets count, rep ranges, rest, supersets). */
+/** Turn a logged workout into a routine (its numbers, rep ranges, rest, supersets). */
 export function routineFromSession(userId: number, sessionId: number) {
   const s = ownSession(userId, sessionId);
   const blocks = db.prepare("SELECT * FROM blocks WHERE session_id = ? ORDER BY position, id").all(sessionId) as {
@@ -94,8 +105,10 @@ export function routineFromSession(userId: number, sessionId: number) {
   const out: RoutineBlockDTO[] = blocks.map(b => {
     if (b.kind === "lift") {
       const c = (db.prepare("SELECT COUNT(*) c FROM sets WHERE block_id = ? AND kind != 'warmup'").get(b.id) as { c: number }).c;
+      // The workout's numbers become the loadout's own (SPEC §14), unless they can't be (only warm-ups, a typo'd weight).
+      const own = cleanLoadoutSets(db.prepare("SELECT kind, weight_kg weightKg, reps FROM sets WHERE block_id = ? ORDER BY position, id LIMIT 20").all(b.id));
       return { kind: "lift", superset: b.superset, exerciseId: b.exercise_id, activityTypeId: null, setsCount: c || 3, repMin: b.rep_min, repMax: b.rep_max,
-        targetWeightKg: null, restS: b.rest_s, targetDurationS: null, targetDistanceM: null, notes: b.notes };
+        targetWeightKg: null, restS: b.rest_s, targetDurationS: null, targetDistanceM: null, notes: b.notes, sets: own.ok ? own.sets : null };
     }
     const c = db.prepare("SELECT duration_s, distance_m FROM cardio WHERE block_id = ?").get(b.id) as { duration_s: number | null; distance_m: number | null } | undefined;
     return { kind: "cardio", superset: null, exerciseId: null, activityTypeId: b.activity_type_id, setsCount: 1, repMin: null, repMax: null,

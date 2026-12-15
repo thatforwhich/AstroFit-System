@@ -620,6 +620,18 @@ a.lift-name:hover { color: var(--arcane); }
   box-shadow: 0 0 16px -4px var(--ember-glow);
 }
 .record-list b { color: var(--ember); font-variant-numeric: tabular-nums; text-shadow: 0 0 10px var(--ember-glow); }
+/* "Save today's numbers to the loadout?": a plain question, so a flat card. */
+.loadout-prompt { margin-top: 18px; padding: 14px; background: var(--surface-2); border: 1px solid var(--border-bright); border-radius: var(--radius-sm); }
+.loadout-prompt-q { font-size: 16px; font-weight: 600; line-height: 1.35; }
+.loadout-prompt-name { margin-top: 2px; font-size: 13px; color: var(--text-muted); }
+.loadout-changes { list-style: none; display: flex; flex-direction: column; gap: 10px; margin: 12px 0 14px; }
+.loadout-changes li { display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
+.lc-name { font-weight: 600; }
+.lc-nums { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.lc-nums b { color: var(--text); font-weight: 600; }
+.loadout-prompt .form-error { margin-bottom: 10px; }
+.loadout-prompt-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.loadout-prompt-done { margin-top: 18px; font-size: 14px; color: var(--text-muted); }
 
 /* ════════ History, calendar, tabs ════════ */
 .tabs { display: flex; gap: 4px; margin-bottom: 18px; overflow-x: auto; border-bottom: 1px solid var(--border); }
@@ -752,6 +764,19 @@ a.lift-name:hover { color: var(--arcane); }
 .routine-name { font-family: var(--font-serif), Georgia, serif; font-size: 20px; font-weight: 600; letter-spacing: 0.01em; }
 .routine-actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
 .routine-actions .btn-sm { display: inline-flex; align-items: center; gap: 5px; text-decoration: none; }
+/* A loadout exercise's own numbers (SPEC §14): a row per set, or one line with "Same for every set".
+   It spans the editor row under the name and the action buttons. Inputs reuse the workout's .set-input. */
+.rb-row > .ls { grid-column: 1 / -1; }
+.ls { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.ls .check-row { margin-top: 0; font-size: 14px; }
+.ls-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) 14px minmax(0, 1fr) 44px; gap: 6px; align-items: center; }
+.ls-head { font-size: 12px; font-weight: 600; color: var(--text-subtle); text-align: center; }
+.ls-x { text-align: center; font-size: 14px; color: var(--text-subtle); }
+/* The set label opens the set's type menu; on the editor's card it needs its own well to read as a button. */
+.ls .set-label { background: var(--surface-3); }
+.ls .add-set-btn { margin-top: 2px; }
+.ls .add-set-btn:disabled, .ls .icon-btn:disabled { opacity: 0.4; cursor: default; }
+.ls-hint { font-size: 13px; color: var(--text-subtle); }
 .day-card { margin-bottom: 14px; }
 .day-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 8px; }
 .day-name { font-family: var(--font-serif), Georgia, serif; font-weight: 600; font-size: 16px; }
