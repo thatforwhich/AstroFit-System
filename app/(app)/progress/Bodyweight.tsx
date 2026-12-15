@@ -44,8 +44,14 @@ export function BodyweightCard({ v, unit, onChanged }: { v: BodyweightView; unit
             <span className="bw-num-note">{v.avg7 != null ? "7-day average" : `last weigh-in, ${dayText(v.latest!.date)}`}</span>
           </div>
           {v.target && <p className="bw-target-line">{targetText(v.target, unit)}</p>}
-          <BodyweightChart v={v} unit={unit} />
-          <Legend v={v} />
+          {v.points.length > 0 ? (
+            <>
+              <BodyweightChart v={v} unit={unit} />
+              <Legend v={v} />
+            </>
+          ) : (
+            <p className="sys-muted">No weigh-ins in this range.</p>
+          )}
           {(pace || trend) && (
             <p className="pace">
               {pace && <>{pace.before}<b>{pace.strong}</b>{pace.after}</>}
@@ -75,6 +81,7 @@ function Legend({ v }: { v: BodyweightView }) {
  * lane as a faint band, the projection dashed from today to the goal, and a crosshair that reads
  * out the nearest weigh-in. A hidden table carries the same numbers for screen readers.
  */
+/** Needs at least one weigh-in in `v.points`. */
 export function BodyweightChart({ v, unit }: { v: BodyweightView; unit: WeightUnit }) {
   const [hi, setHi] = useState<number | null>(null);
   const g = useMemo(() => {
