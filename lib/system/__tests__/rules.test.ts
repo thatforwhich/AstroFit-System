@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DAILY_TARGETS, RANKS, RULES, RULES_VERSION, levelForXp, xpForLevel } from "../rules";
+import { DAILY_TARGETS, RANK_NAMES, RANKS, RULES, RULES_VERSION, levelForXp, rankName, xpForLevel } from "../rules";
 
 describe("rules: levels (SPEC §7)", () => {
   it("T(n) = 50·(n² − 1)", () => {
@@ -64,5 +64,13 @@ describe("rules: spec v2 (SPEC §4, §5, §10b)", () => {
 
   it("cardio gives 1 XP a minute for blocks of 10 minutes or more, at most 45 a day (SPEC §10b)", () => {
     expect(RULES.cardio).toEqual({ minMinutes: 10, xpPerMinute: 1, maxPerDay: 45 });
+  });
+});
+
+describe("rules: rank names (SPEC §8, §13)", () => {
+  it("names every rank, lowest to highest; the letters stay in code", () => {
+    expect(RANKS.map(rankName)).toEqual(["Ash", "Iron", "Steel", "Silver", "Gold", "Obsidian"]);
+    expect(Object.keys(RANK_NAMES)).toEqual([...RANKS]);
+    expect(new Set(Object.values(RANK_NAMES)).size).toBe(RANKS.length);
   });
 });

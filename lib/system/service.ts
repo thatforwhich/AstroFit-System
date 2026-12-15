@@ -11,6 +11,7 @@ import type { UserRow } from "../api";
 import { addDays, localDay, safeTz } from "../tz";
 import { resolveDailyMapping, runEngine, weeklyTargetOf, type EngineResult, type LedgerEntry, type LedgerKind, type Pause, type SystemConfig } from "./engine";
 import { DAILY_PARTS, RULES, RULES_VERSION, type DailyPart } from "./rules";
+import { bodyweightSummary } from "./bodyweight";
 import { remaining } from "./notify";
 import { loadSnapshot, type Snapshot } from "./snapshot";
 import {
@@ -37,12 +38,20 @@ const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const isDay = (s: unknown): s is string => typeof s === "string" && DAY_RE.test(s) && addDays(s, 0) === s;
 
 /**
+ * Bumped when what the engine writes changes but no rule does, so cached results are recomputed
+ * at once rather than at the next new set or local midnight. 1 (R3): ledger reasons and weekly
+ * progress name ranks and count dailies and weigh-ins. A rule change bumps RULES_VERSION instead.
+ */
+export const OUTPUT_VERSION = 1;
+
+/**
  * SPEC §15's history stamp. A hash of the snapshot itself rather than max(done_at, ended_at, body id):
  * that also catches edits and deletes, which don't move any maximum. Today is part of it because
- * the result depends on it, and so is the config.
+ * the result depends on it, and so are the config and OUTPUT_VERSION.
  */
 export function historyStamp(snapshot: Snapshot, config: StoredConfig, today: string): string {
-  return createHash("sha1").update(JSON.stringify(snapshot)).update(JSON.stringify({ ...config, updatedAt: undefined })).update(`|${today}`).digest("hex");
+  return createHash("sha1").update(JSON.stringify(snapshot)).update(JSON.stringify({ ...config, updatedAt: undefined }))
+    .update(`|${today}|out:${OUTPUT_VERSION}`).digest("hex");
 }
 
 export type Computed = { config: StoredConfig; snapshot: Snapshot; today: string; result: EngineResult; cached: boolean };
@@ -82,12 +91,16 @@ function unseenPopups(userId: number, result: EngineResult) {
   return result.ledger.filter(e => POPUP_KINDS.includes(e.kind) && !seen.has(e.key));
 }
 
-/** GET /api/system/popups: the unseen System windows only, for the app-wide popup (M5). */
+/**
+ * GET /api/system/popups: the unseen System windows only, for the app-wide popup (M5), with what
+ * their scrolls need to say (R3): today, the level and the XP to the next one.
+ */
 export function popupsView(userId: number, now?: string) {
   const c = compute(userId, now);
-  if (!c || !c.config.enabled) return { popups: [] as LedgerEntry[], unseenCount: 0 };
+  if (!c || !c.config.enabled) return { popups: [] as LedgerEntry[], unseenCount: 0, context: null };
   const unseen = unseenPopups(userId, c.result);
-  return { popups: unseen.slice(-MAX_POPUPS), unseenCount: unseen.length };
+  const { level, xpToNext } = c.result.state;
+  return { popups: unseen.slice(-MAX_POPUPS), unseenCount: unseen.length, context: { today: c.today, level, xpToNext } };
 }
 
 /** The response of GET /api/system. */
@@ -119,6 +132,8 @@ export function systemView(userId: number, opts: { offset?: number; now?: string
     decay: result.decay,
     paused: result.paused,
     mapping: mappingView(c),
+    /** Home's bodyweight card (SPEC §14): latest weigh-in and the 7-day average, in kg. */
+    bodyweight: bodyweightSummary(c.snapshot.bodyEntries, c.today),
     quickLog: remaining(result),
     popups: unseen.slice(-MAX_POPUPS),
     unseenCount: unseen.length,

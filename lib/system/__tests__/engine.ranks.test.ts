@@ -287,3 +287,28 @@ describe("trial C in the engine (SPEC §8)", () => {
     expect(trial(utc, "C")).toMatchObject({ status: "cleared", clearedOn: "2026-12-28" }); // weeks of Dec 7 to Dec 28
   });
 });
+
+describe("ledger reasons name ranks (SPEC §8: the screen shows names, never letters)", () => {
+  const LETTER = /\brank [EDCBAS]\b|: [EDCBAS]$|\([EDCBAS]\)/;
+
+  it("names the rank in daily, trial, rank-up, decay and rank-down reasons", () => {
+    // Rank Iron on Dec 1 (EASY_D), then nothing: decays back to Ash on Dec 15.
+    const r = runEngine(snap([session(at("2026-12-01"), rankDaily(at("2026-12-01"), "D"))]), cfg(), "2026-12-16", EASY_D);
+    const reasons = (kind: string) => r.ledger.filter(e => e.kind === kind).map(e => e.reason);
+    expect(reasons("daily_cleared")).toEqual(["Daily quest cleared (Ash)"]); // judged at the day's starting rank
+    expect(reasons("trial_cleared")).toEqual(["Trial cleared: Iron"]);
+    expect(reasons("rank_up")).toEqual(["Rank up: Iron"]);
+    expect(reasons("daily_missed")[0]).toBe("Daily quest not cleared (Iron)");
+    expect(reasons("rank_decay")).toEqual(["14 inactive days: rank decays to Ash"]);
+    expect(reasons("rank_down")).toEqual(["Rank down: Ash"]);
+    for (const e of r.ledger) expect(e.reason, e.key).not.toMatch(LETTER);
+    // The letters stay in code: the entries still carry them.
+    expect(r.ledger.filter(e => e.rank).map(e => `${e.kind}:${e.rank}`)).toEqual(["trial_cleared:D", "rank_up:D", "rank_decay:E", "rank_down:E"]);
+  });
+
+  it("names the rank in the trial texts too", () => {
+    const r = runEngine(snap([]), cfg(), "2026-12-02");
+    expect(r.trials.find(t => t.rank === "B")!.text).toBe("e1RM +10% on 3 movement patterns since reaching Steel");
+    for (const t of r.trials) expect(t.text).not.toMatch(/\brank [EDCBAS]\b/);
+  });
+});

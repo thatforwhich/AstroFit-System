@@ -304,7 +304,7 @@ describe("pause (SPEC §6.5)", () => {
     expect(entries(r, "workout_show_up", "workout_effort")).toEqual(["workout_show_up:2026-12-10:40", "workout_effort:2026-12-10:38"]);
     // One workout of two, but a week with paused days has no shortfall. Know your body cleared on a paused day: 0 XP.
     expect(entries(r, "weekly_cleared", "week_short")).toEqual(["weekly_cleared:2026-12-09:0"]);
-    expect(r.ledger.find(e => e.kind === "weekly_cleared")?.reason).toMatch(/know your body \(paused\)/);
+    expect(r.ledger.find(e => e.kind === "weekly_cleared")?.reason).toMatch(/Know your body \(paused\)/);
   });
 
   it("today paused shows as paused, and today's workout doesn't count", () => {

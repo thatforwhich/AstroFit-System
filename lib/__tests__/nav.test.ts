@@ -36,10 +36,13 @@ describe("splitHref", () => {
 });
 
 describe("activeTab", () => {
-  it("lights Home on the System and Quests on its quest anchor", () => {
+  it("lights Home on the System and Quests on the Quests page (R3)", () => {
     expect(activeTab("/system")).toBe("home");
     expect(activeTab("/system#daily")).toBe("home");
-    expect(activeTab("/system#quests")).toBe("quests");
+    expect(activeTab("/quests")).toBe("quests");
+    expect(activeTab("/quests#daily")).toBe("quests");
+    // The old quest anchor on the System page is just Home now.
+    expect(activeTab("/system#quests")).toBe("home");
   });
 
   it("lights Progress on Progress", () => {
@@ -62,6 +65,7 @@ describe("bar and More sheet", () => {
   it("has the five bar slots in order, with Home on the System", () => {
     expect(BAR.map(i => i.key)).toEqual(["home", "quests", "train", "progress", "more"]);
     expect(BAR[0].href).toBe("/system");
+    expect(BAR.find(i => i.key === "quests")?.href).toBe("/quests");
     expect(BAR.find(i => i.key === "train")?.href).toBeUndefined();
     expect(BAR.find(i => i.key === "more")?.href).toBeUndefined();
   });

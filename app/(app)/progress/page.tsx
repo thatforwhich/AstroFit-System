@@ -8,6 +8,7 @@ import { useMe } from "@/app/components/MeContext";
 import { fmtDate, useApi } from "@/lib/client";
 import { MUSCLES } from "@/lib/exerciseSeed";
 import { fmtDistance, fmtDuration, fmtPace, fmtWeight, kgTo, mTo, paceSecPer } from "@/lib/units";
+import { SystemStats } from "../system/ui";
 
 type Activity = {
   id: number; name: string; hasDistance: boolean; count: number;
@@ -47,6 +48,8 @@ export default function ProgressPage() {
         <div><h1 className="dash-title">Progress</h1><p className="dash-subtitle">Lifting and cardio over time</p></div>
         <div className="seg">{RANGES.map(r => <button key={r.w} className={weeks === r.w ? "on" : ""} onClick={() => setWeeks(r.w)}>{r.l}</button>)}</div>
       </div>
+      {/* The System's stats moved here from its Home in R3 (SPEC §14 puts them on Progress). */}
+      <SystemStats />
       <div className="tabs">
         <button className={`tab ${tab === "lifting" ? "active" : ""}`} onClick={() => setTab("lifting")}>Lifting</button>
         <button className={`tab ${tab === "cardio" ? "active" : ""}`} onClick={() => setTab("cardio")}>Cardio</button>

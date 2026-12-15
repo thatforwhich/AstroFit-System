@@ -130,10 +130,11 @@ describe("level-up and rank-up", () => {
   });
 
   it("pushes rank-ups with their rank, once", () => {
-    const ranked: EngineResult = { ...r, ledger: [...r.ledger, { key: "rank:2026-12-04:D", day: "2026-12-04", kind: "rank_up", xp: 0, rank: "D", reason: "Rank up: D" }] };
+    const ranked: EngineResult = { ...r, ledger: [...r.ledger, { key: "rank:2026-12-04:D", day: "2026-12-04", kind: "rank_up", xp: 0, rank: "D", reason: "Rank up: Iron" }] };
     const due = duePushes(ranked, "2026-12-04", "10:00", new Set(["level:3"]), RULES);
     expect(due).toEqual([expect.objectContaining({ key: "push:rank:2026-12-04:D", title: "RANK ASCENSION", tag: "system-rank" })]);
-    expect(due[0].body).toContain("rank is now D");
+    expect(due[0].body).toContain("rank is now Iron.");
+    expect(due[0].body).not.toMatch(/\b[EDCBAS]\b/); // the name, never the letter (SPEC §8)
     expect(keys(ranked, "2026-12-04", "10:00", new Set(["level:3", "push:rank:2026-12-04:D"]))).toEqual([]);
   });
 });
