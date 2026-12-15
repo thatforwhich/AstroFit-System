@@ -200,7 +200,7 @@ const WILDCARD_TEXT: Record<Wildcard, (target: number) => string> = {
   record: () => "Set a new e1RM record",
   volume: () => "10% more working sets than your 4-week average",
   rpe: () => "Log RPE on every working set",
-  extra: t => `One workout more than your target: ${t + 1}`,
+  extra: () => "One workout more than your weekly target",
 };
 
 export type WeeklyRow = {

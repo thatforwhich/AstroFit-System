@@ -163,7 +163,7 @@ describe("weekly quests (SPEC §5)", () => {
       ["Clean sweep", "0 / 4 cleared", "+200 XP"],
     ]);
     expect(rows[0].sub).toBe("Your weekly target: 4 workouts");
-    expect(rows[3].sub).toBe("One workout more than your target: 5");
+    expect(rows[3].sub).toBe("One workout more than your weekly target");
     expect(rows[0].progress?.pct).toBe(50);
   });
 

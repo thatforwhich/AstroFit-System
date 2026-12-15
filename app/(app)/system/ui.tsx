@@ -25,6 +25,12 @@ function useSvgId(prefix: string) {
   return prefix + useId().replace(/[^a-zA-Z0-9_-]/g, "");
 }
 
+/** The System's sentences, with "sit-ups" and amounts such as "−150 XP" or "90 s" kept on one line. */
+export function Unbroken({ text }: { text: string }) {
+  const parts = text.split(/(\p{L}+-\p{L}+|[−+]?\d[\d,.]*\s(?:XP|s|kg|lb)\b)/u);
+  return <>{parts.map((p, i) => (i % 2 ? <span key={i} className="nowrap">{p}</span> : p))}</>;
+}
+
 /** GET /api/system, the quick log, and the scrolls to show: unseen events plus "Quest cleared" after a quick log. */
 export function useSystem() {
   const { data, error, reload, setData } = useApi<View>("/api/system");
@@ -252,7 +258,7 @@ export function DailyScroll({ data, onLog, id }: { data: Ready; onLog: (b: Parti
       {v.weighted && <p className="sys-ink-note">Plus one weighted set of a daily exercise, logged in a workout.</p>}
       <div className="sys-scroll-rule" aria-hidden="true" />
       <div className="sys-scroll-foot">
-        <p>{v.foot}</p>
+        <p><Unbroken text={v.foot} /></p>
         {v.canLog && (
           <div className="sys-scroll-actions">
             {hasLeft && <button type="button" className="sys-btn-ink" disabled={busy} onClick={() => send({})}>{busy && !open ? "Logging…" : "Log the rest"}</button>}

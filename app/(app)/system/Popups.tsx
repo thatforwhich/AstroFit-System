@@ -7,7 +7,7 @@ import { playSound } from "@/lib/sound";
 import { dayText } from "@/lib/system/display";
 import type { LedgerEntry } from "@/lib/system/engine";
 import { scrollsFor, type ScrollContext, type ScrollSpec } from "@/lib/system/scrolls";
-import { Medal, RankMark, Seal } from "./ui";
+import { Medal, RankMark, Seal, Unbroken } from "./ui";
 
 // The System speaks on scrolls (SPEC §13): dim parchment over a darkened world, a wax seal by kind,
 // the medallion or the rank shield above it and rays behind it for level-ups, rank-ups and trials.
@@ -63,8 +63,8 @@ export function SystemPopups({ scrolls, today, onDone }: { scrolls: ScrollSpec[]
           <div className="sys-scroll-sheet">
             <p className="sys-popup-tag">The System</p>
             <h2 className="sys-popup-title" id={titleId}>{s.headline}</h2>
-            <p className="sys-popup-msg" id={msgId}>{s.message}</p>
-            {s.meta && <p className="sys-popup-meta">{s.meta}</p>}
+            <p className="sys-popup-msg" id={msgId}><Unbroken text={s.message} /></p>
+            {s.meta && <p className="sys-popup-meta"><Unbroken text={s.meta} /></p>}
             <div className="sys-popup-seal"><Seal kind={s.seal} /></div>
           </div>
           <div className="sys-scroll-rod" aria-hidden="true" />

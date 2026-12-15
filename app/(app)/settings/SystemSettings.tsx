@@ -87,7 +87,7 @@ export default function SystemSettings() {
       <div className="settings-row">
         <div>
           <div className="settings-label">Start date</div>
-          <div className="settings-hint">Days before it never give XP or penalties. Changing it recomputes everything.</div>
+          <div className="settings-hint">Days before it give no XP and no penalties. Changing it recomputes everything.</div>
         </div>
         <div className="sys-set-control">
           <input type="date" className="form-input" aria-label="Start date" value={startValue} onChange={e => setStart(e.target.value)} />
@@ -137,7 +137,7 @@ export default function SystemSettings() {
         </div>
         <select className="form-select sys-set-select" aria-label={`${rankName("S")} weighted set: exercise`} value={c.weightedVariant[0] ?? ""} disabled={busy}
           onChange={e => save({ weightedVariant: e.target.value ? [Number(e.target.value)] : null })}>
-          <option value="">Default: any daily exercise</option>
+          <option value="">Any daily exercise</option>
           {options}
         </select>
       </div>

@@ -105,7 +105,7 @@ function Trials({ data }: { data: Ready }) {
               <Shield rank={t.rank} size="sm" locked={locked} />
               <div>
                 <div className="sys-trial-top">
-                  <span className="sys-trial-name">{t.name}</span>
+                  <span className="sys-trial-name">{t.name} trial</span>
                   <span className={`sys-chip${t.status === "cleared" ? " sys-chip-ok" : ""}`}>{t.chip}</span>
                 </div>
                 <p className="sys-trial-text">{t.text}.{extra}</p>
