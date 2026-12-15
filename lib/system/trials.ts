@@ -3,20 +3,23 @@
 // rank's trial is cleared.
 
 import { addDays, mondayOf } from "../tz";
-import type { PlanOutcome } from "./plan";
 import { RANKS, STAT_NAMES, type Pattern, type Rank, type Rules } from "./rules";
 import { patternBests } from "./stats";
 import type { Stats } from "./stats";
 import type { SnapshotSession } from "./snapshot";
 
-/** Monday → the local day that week's Full attendance cleared, or null. Weeks with no planned sessions are absent. */
-export function attendanceByWeek(plan: PlanOutcome[]): Map<string, string | null> {
-  const out = new Map<string, string | null>();
-  for (const p of plan) {
-    const w = mondayOf(p.day);
-    const prev = out.has(w) ? out.get(w)! : "";
-    out.set(w, prev == null || p.doneOn == null ? null : p.doneOn > prev ? p.doneOn : prev);
+/**
+ * Monday → the local day that week's Full attendance cleared (its `target`-th counted workout), or
+ * null. Weeks without a counted workout are absent. `counted` holds days with a counted workout.
+ */
+export function attendanceByWeek(counted: Iterable<string>, target: number): Map<string, string | null> {
+  const byWeek = new Map<string, string[]>();
+  for (const d of [...counted].sort()) {
+    const w = mondayOf(d);
+    byWeek.set(w, [...(byWeek.get(w) ?? []), d]);
   }
+  const out = new Map<string, string | null>();
+  for (const [w, days] of byWeek) out.set(w, days[target - 1] ?? null);
   return out;
 }
 
@@ -92,9 +95,9 @@ export function trialText(rank: TrialRank, rules: Rules): string {
   const t = rules.trials;
   switch (rank) {
     case "D": return `Hold a ${t.D.streakDays}-day daily-quest streak`;
-    case "C": return `${t.C.attendanceWeeks} weeks in a row of Full attendance`;
+    case "C": return `${t.C.attendanceWeeks} weeks in a row hitting your weekly target`;
     case "B": return `e1RM +${Math.round(t.B.e1rmGain * 100)}% on ${t.B.patterns} movement patterns since reaching rank C`;
-    case "A": return `Full attendance in ${t.A.attendanceWeeks} of the last ${t.A.weeks} weeks, and stats totalling ${t.A.statsSum}+`;
+    case "A": return `Your weekly target in ${t.A.attendanceWeeks} of the last ${t.A.weeks} weeks, and stats totalling ${t.A.statsSum}+`;
     case "S": return `${t.S.noDecayDays} days without a decay tier, and every stat at ${t.S.minStat}+`;
   }
 }

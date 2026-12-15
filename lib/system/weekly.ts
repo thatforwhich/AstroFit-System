@@ -1,12 +1,12 @@
 // SPEC §5: weekly quests, Monday 00:00 → Sunday 23:59 local. Pure.
 // Each quest is awarded on the local day it is first cleared. Only days on or after the
-// System start date count toward a week's quests.
+// System start date count toward a week's quests. Full attendance and the "extra" wildcard
+// count workouts against the user's weekly target (SPEC §4, §5).
 
 import { addDays, localDay, mondayOf } from "../tz";
-import { finishedInOrder, isWorking, type LiftHistory } from "./lifts";
-import type { PlanOutcome } from "./plan";
+import { finishedInOrder, isWorking } from "./lifts";
 import type { Rules, Wildcard } from "./rules";
-import type { Snapshot, SnapshotSession } from "./snapshot";
+import type { Snapshot } from "./snapshot";
 
 export type WeeklyQuest = "attendance" | "seven_for_seven" | "know_your_body" | "wildcard" | "clean_sweep";
 
@@ -15,7 +15,7 @@ export type WeeklyQuestStatus = {
   xp: number;
   /** Local day it cleared, or null if it hasn't (yet). */
   clearedOn: string | null;
-  /** False when the quest can't be cleared this week, e.g. no planned sessions. */
+  /** False when the quest can't be cleared this week, e.g. "one more than the target" with a target of 7. */
   available: boolean;
 };
 
@@ -25,6 +25,12 @@ export type WeekStatus = {
   isoWeek: number;
   wildcard: Wildcard;
   quests: WeeklyQuestStatus[];
+  /** Counted workouts this week so far (SPEC §4), on or after the start date and not on paused days. */
+  workouts: number;
+  /** The weekly target in effect. */
+  target: number;
+  /** SPEC §6.2: no shortfall penalty for a week that contains the start date or a paused day. */
+  shortfallExempt: boolean;
 };
 
 export type WeeklyEvent = {
@@ -53,10 +59,16 @@ export type WeeklyInput = {
   snapshot: Snapshot;
   tz: string;
   startDate: string;
-  plan: PlanOutcome[];
+  /** Days with a counted workout (SPEC §4), on or after the start date and not paused. */
+  counted: Set<string>;
+  /** The weekly target: counted workouts a week (SPEC §5). */
+  target: number;
+  /** Days with a new e1RM record (SPEC §4 New record), for the record wildcard. */
+  recordDays: Set<string>;
+  /** Paused days (SPEC §6.5). */
+  paused: Set<string>;
   /** Exercise ids that count toward the daily quest; their sets are not "working sets" for weekly volume. */
   dailyExercises: Set<number>;
-  history: LiftHistory;
   rules: Rules;
 };
 
@@ -68,7 +80,7 @@ const later = (a: string | null, b: string | null) => (a == null || b == null ? 
  * quest's targets depend on rank, which depends on XP, which weekly quests feed.
  */
 export function weeklyEvaluator(input: WeeklyInput) {
-  const { snapshot, tz, startDate, plan, dailyExercises, history, rules } = input;
+  const { snapshot, tz, startDate, counted, target, recordDays, paused, dailyExercises, rules } = input;
   const x = rules.weekly;
 
   // Working sets for weekly purposes: non-warm-up sets of lifts outside the daily quest, in finished sessions.
@@ -81,14 +93,9 @@ export function weeklyEvaluator(input: WeeklyInput) {
     const m = mondayOf(w.day);
     byWeek.set(m, [...(byWeek.get(m) ?? []), w]);
   }
-  const planSessions = new Set(plan.map(p => p.sessionId).filter((id): id is number => id != null));
+  const workoutDays = [...counted].sort();
+  const records = [...recordDays].sort();
   const weighInDays = [...new Set(snapshot.bodyEntries.map(b => b.date))].sort();
-  const recordCache = new Map<number, boolean>();
-  const hasRecord = (s: SnapshotSession) => {
-    let v = recordCache.get(s.id);
-    if (v === undefined) recordCache.set(s.id, (v = history.records(s).length > 0));
-    return v;
-  };
 
   return (week: string, today: string, dailyCleared: Set<string>): { status: WeekStatus; events: WeeklyEvent[] } => {
     const sunday = addDays(week, 6);
@@ -98,13 +105,9 @@ export function weeklyEvaluator(input: WeeklyInput) {
     const over = sunday < today;
     const weekSessions = (byWeek.get(week) ?? []).filter(w => inWeek(w.day));
 
-    // Full attendance: every planned session of the week done; make-ups count, even on next Monday.
-    const planned = plan.filter(p => p.day >= from && p.day <= sunday);
-    const attendance: WeeklyQuestStatus = { quest: "attendance", xp: x.attendance, clearedOn: null, available: planned.length > 0 };
-    if (planned.length > 0) {
-      const done = planned.map(p => p.doneOn).reduce(later);
-      attendance.clearedOn = done != null && done <= today ? done : null;
-    }
+    // Full attendance: the week's `target`-th counted workout.
+    const workouts = workoutDays.filter(inWeek);
+    const attendance: WeeklyQuestStatus = { quest: "attendance", xp: x.attendance, clearedOn: workouts[target - 1] ?? null, available: true };
 
     // Seven for seven: the daily cleared on all 7 days. A week that starts before the start date can't clear it.
     const seven: WeeklyQuestStatus = { quest: "seven_for_seven", xp: x.sevenForSeven, clearedOn: null, available: week >= startDate };
@@ -117,7 +120,7 @@ export function weeklyEvaluator(input: WeeklyInput) {
     const wildcard = wildcardFor(week, rules);
     const wild: WeeklyQuestStatus = { quest: "wildcard", xp: x.wildcard, clearedOn: null, available: true };
     if (wildcard === "record") {
-      wild.clearedOn = weekSessions.find(w => hasRecord(w.s))?.day ?? null;
+      wild.clearedOn = records.find(inWeek) ?? null;
     } else if (wildcard === "volume") {
       let prior = 0;
       for (let i = 1; i <= rules.wildcardVolumeWeeks; i++) for (const w of byWeek.get(addDays(week, -7 * i)) ?? []) prior += w.work.length;
@@ -135,8 +138,9 @@ export function weeklyEvaluator(input: WeeklyInput) {
       const lifting = weekSessions.filter(w => w.work.length > 0);
       if (over && lifting.length > 0 && lifting.every(w => w.work.every(st => st.rpe != null))) wild.clearedOn = sunday;
     } else {
-      // One extra unplanned session: a lifting session that didn't clear a planned day.
-      wild.clearedOn = weekSessions.find(w => w.work.length > 0 && !planSessions.has(w.s.id))?.day ?? null;
+      // One workout more than the weekly target. A target of 7 leaves no room for it.
+      wild.available = target < 7;
+      wild.clearedOn = workouts[target] ?? null;
     }
 
     const parts = [attendance, seven, body, wild];
@@ -154,6 +158,8 @@ export function weeklyEvaluator(input: WeeklyInput) {
         reason: q.quest === "wildcard" ? `Weekly quest cleared: wildcard (${wildcard})` : `Weekly quest cleared: ${q.quest.replace(/_/g, " ")}`,
       });
     }
-    return { status: { week, isoWeek: isoWeek(week), wildcard, quests }, events };
+    let shortfallExempt = week <= startDate;
+    for (let i = 0; i < 7 && !shortfallExempt; i++) if (paused.has(addDays(week, i))) shortfallExempt = true;
+    return { status: { week, isoWeek: isoWeek(week), wildcard, quests, workouts: workouts.length, target, shortfallExempt }, events };
   };
 }

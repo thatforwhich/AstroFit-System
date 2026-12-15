@@ -1,7 +1,7 @@
 // The System's rules: every number the engine uses. SPEC.md says what they mean.
 // Changing any value here means bumping RULES_VERSION so cached state is recomputed.
 
-export const RULES_VERSION = 4;
+export const RULES_VERSION = 5;
 
 export type Rank = "E" | "D" | "C" | "B" | "A" | "S";
 export const RANKS: readonly Rank[] = ["E", "D", "C", "B", "A", "S"];
@@ -57,21 +57,42 @@ export function levelForXp(xp: number): number {
   return n;
 }
 
-/** SPEC §4: plan quests on training days. */
-export const PLAN_XP = {
-  showUp: 150,
-  fullVolume: 50,
-  /** Per exercise whose top working set beats the last session of it. */
+/** SPEC §4: workout quests. A workout is all of one local day's finished sessions. */
+export const WORKOUT = {
+  /** A workout counts with at least this many working sets with a load (weight > 0, warm-ups excluded). */
+  minLoadedSets: 4,
+  /** Show up and Loadout complete, before momentum. */
+  showUp: 40,
+  loadout: 25,
+  /** Effort: set XP = perInol × INOL, summed, capped at `max`, then × momentum and rounded once. */
+  effort: {
+    perInol: 25,
+    max: 150,
+    /** Intensity (% of the reference e1RM) never counts above this. */
+    maxIntensity: 95,
+    /** Once an exercise reaches this much INOL in a workout, its further sets earn nothing. */
+    exerciseInolCap: 2.0,
+    /** The same for a primary muscle (an exercise's first primary muscle). */
+    muscleInolCap: 3.0,
+  },
+  /** Per exercise whose top working set beats the last workout with it. Not scaled by momentum. */
   beatLastTime: 25,
   beatLastTimeMax: 100,
-  /** Per exercise with a new e1RM record. */
+  /** Per exercise with a new e1RM record. Not scaled by momentum. */
   record: 50,
   recordMax: 150,
 };
-/** SPEC §4: a planned session done this many local days late still clears "Show up". */
-export const MAKEUP_DAYS = 1;
 
-/** SPEC §5: the wildcard weekly quest, rotating by ISO week number (week mod 4 picks the index). */
+/** SPEC §4: momentum m = 1 + bonus × min(1, W ÷ (2 × weekly target)), W = counted workouts in the `days` days before. */
+export const MOMENTUM = { days: 14, bonus: 0.5 };
+
+/** SPEC §5: the weekly target (counted workouts a week), set per user. */
+export const WEEKLY_TARGET = { min: 1, max: 7, default: 4 };
+
+/** SPEC §10b: finished cardio blocks of at least `minMinutes` give `xpPerMinute`, at most `maxPerDay` a local day. */
+export const CARDIO = { minMinutes: 10, xpPerMinute: 1, maxPerDay: 45 };
+
+/** SPEC §5: the wildcard weekly quest, rotating by ISO week number (week mod 4 picks the index). "extra": one counted workout more than the weekly target. */
 export type Wildcard = "record" | "volume" | "rpe" | "extra";
 export const WILDCARDS: readonly Wildcard[] = ["record", "volume", "rpe", "extra"];
 
@@ -110,8 +131,8 @@ export const PENALTY = {
   dailyExtra: 0.5,
   /** XP lost when the penalty quest isn't cleared. */
   dailyFailXp: -150,
-  /** XP lost when a planned session's make-up window passes with no session. */
-  planMissedXp: -100,
+  /** XP lost at the end of a week for each counted workout short of the weekly target. */
+  weekShortXp: -100,
   /** Streak saves (a cleared penalty quest keeps the streak) allowed per Monday-start week. */
   savesPerWeek: 1,
 };
@@ -126,8 +147,8 @@ export const DECAY = {
   comebackDays: 7,
   /** …clear this many dailies… */
   comebackDailies: 5,
-  /** …and this many planned sessions. */
-  comebackSessions: 2,
+  /** …and this many counted workouts. */
+  comebackWorkouts: 2,
 };
 
 /** SPEC §6.5: pause. */
@@ -190,8 +211,10 @@ export const RULES = {
   dailyClearXp: DAILY_CLEAR_XP,
   weighInXp: WEIGH_IN_XP,
   dailyDefaults: DAILY_DEFAULT_EXERCISES,
-  plan: PLAN_XP,
-  makeupDays: MAKEUP_DAYS,
+  workout: WORKOUT,
+  momentum: MOMENTUM,
+  weeklyTarget: WEEKLY_TARGET,
+  cardio: CARDIO,
   wildcards: WILDCARDS,
   weekly: WEEKLY_XP,
   weeklyWeighIns: WEEKLY_WEIGH_INS,
