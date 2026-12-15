@@ -1,14 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import Chart from "@/app/components/Chart";
 import MuscleHeatmap from "@/app/components/MuscleHeatmap";
 import { useMe } from "@/app/components/MeContext";
 import { fmtDate, useApi } from "@/lib/client";
 import { MUSCLES } from "@/lib/exerciseSeed";
+import { dayShort, dayText, signedXp } from "@/lib/system/display";
+import { historyText, kgText } from "@/lib/system/progressText";
+import type { progressView } from "@/lib/system/service";
+import { addDays, localDay } from "@/lib/tz";
 import { fmtDistance, fmtDuration, fmtPace, fmtWeight, kgTo, mTo, paceSecPer } from "@/lib/units";
 import { SystemStats } from "../system/ui";
+import { BodyweightCard } from "./Bodyweight";
 
 type Activity = {
   id: number; name: string; hasDistance: boolean; count: number;
@@ -36,20 +41,42 @@ const RANGES = [{ w: 12, l: "12W" }, { w: 26, l: "6M" }, { w: 52, l: "1Y" }, { w
 const compact = (v: number) => (v >= 10000 ? `${Math.round(v / 1000)}k` : v >= 1000 ? `${(v / 1000).toFixed(1)}k` : String(Math.round(v)));
 const weekOf = (d: string) => `Week of ${fmtDate(d, { month: "short", day: "numeric" })}`;
 
+type SystemProgress = ReturnType<typeof progressView>;
+type BestLift = Data["lifting"]["best"][number];
+
+/** Records shown before "Show all". */
+const RECORDS_SHOWN = 6;
+
+// Progress (SPEC §14): the bodyweight graph with its target lane and projection (§11), the stats,
+// records and history, then the lifting and cardio detail. The range applies to every chart.
 export default function ProgressPage() {
+  const { me } = useMe();
   const [tab, setTab] = useState<"lifting" | "cardio">("lifting");
   const [weeks, setWeeks] = useState(12);
-  const url = useMemo(() => `/api/progress?weeks=${weeks}&tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`, [weeks]);
-  const { data, error } = useApi<Data>(url);
+  const tz = useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC", []);
+  const q = `weeks=${weeks}&tz=${encodeURIComponent(tz)}`;
+  const { data, error } = useApi<Data>(`/api/progress?${q}`);
+  const sys = useApi<SystemProgress>(`/api/system/progress?${q}`);
+  const bw = sys.data?.bodyweight;
+  const shown = bw?.points ?? [];
+  const subtitle = shown.length
+    ? `Since ${dayText(shown[0].date)} · ${shown.length} ${shown.length === 1 ? "weigh-in" : "weigh-ins"}`
+    : "Bodyweight, records and history";
 
   return (
-    <div className="page">
+    <div className="page progress-page">
       <div className="dash-header">
-        <div><h1 className="dash-title">Progress</h1><p className="dash-subtitle">Lifting and cardio over time</p></div>
-        <div className="seg">{RANGES.map(r => <button key={r.w} className={weeks === r.w ? "on" : ""} onClick={() => setWeeks(r.w)}>{r.l}</button>)}</div>
+        <div><h1 className="dash-title">Progress</h1><p className="dash-subtitle">{subtitle}</p></div>
+        <div className="seg" role="group" aria-label="Range">
+          {RANGES.map(r => <button key={r.w} className={weeks === r.w ? "on" : ""} aria-pressed={weeks === r.w} onClick={() => setWeeks(r.w)}>{r.l}</button>)}
+        </div>
       </div>
+      {sys.error && <p className="form-error">{sys.error}</p>}
+      {bw && <div className="section"><BodyweightCard v={bw} unit={me.weightUnit} onChanged={() => void sys.reload()} /></div>}
       {/* The System's stats moved here from its Home in R3 (SPEC §14 puts them on Progress). */}
       <SystemStats />
+      <Records best={data?.lifting.best} tz={tz} />
+      <History data={sys.data} />
       <div className="tabs">
         <button className={`tab ${tab === "lifting" ? "active" : ""}`} onClick={() => setTab("lifting")}>Lifting</button>
         <button className={`tab ${tab === "cardio" ? "active" : ""}`} onClick={() => setTab("cardio")}>Cardio</button>
@@ -57,6 +84,77 @@ export default function ProgressPage() {
       {error && <p className="form-error">{error}</p>}
       {!data ? !error && <div className="loading">Loading…</div> : tab === "lifting" ? <Lifting d={data} /> : <Cardio d={data} />}
     </div>
+  );
+}
+
+/** Best e1RM per exercise, all time (warm-ups never count); "New" for one set in the last 7 days. */
+function Records({ best, tz }: { best: BestLift[] | undefined; tz: string }) {
+  const { me } = useMe();
+  const u = me.weightUnit;
+  const hid = useId();
+  const [all, setAll] = useState(false);
+  if (!best) return null;
+  const today = localDay(new Date().toISOString(), tz);
+  const rows = all ? best : best.slice(0, RECORDS_SHOWN);
+  return (
+    <section className="section" aria-labelledby={hid}>
+      <div className="section-header">
+        <h2 className="section-title" id={hid}>Records</h2>
+        <span className="row-sub">Best e1RM, {u}</span>
+      </div>
+      {best.length === 0 ? <p className="sys-muted">Log some weighted sets to see your records.</p> : (
+        <ul className="list">
+          {rows.map(b => {
+            const day = localDay(b.date, tz);
+            const isNew = day >= addDays(today, -6);
+            return (
+              <li key={b.exerciseId}>
+                <Link href={`/exercises/${b.exerciseId}`} className="list-row">
+                  <div>
+                    <div className="list-title">{b.name}{isNew && <span className="new-badge">New</span>}</div>
+                    <div className="list-sub">{fmtWeight(b.weightKg, u)} {u} × {b.reps} · {dayShort(day)}</div>
+                  </div>
+                  <div className={`list-val ${isNew ? "earned" : ""}`}>{kgText(b.e1rmKg, u)}</div>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {best.length > RECORDS_SHOWN && (
+        <button type="button" className="view-all-link" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${best.length}`}</button>
+      )}
+    </section>
+  );
+}
+
+/** The latest workout days with the XP each earned (SPEC §14); the full list is the History page. */
+function History({ data }: { data: SystemProgress | undefined }) {
+  const { me } = useMe();
+  const hid = useId();
+  if (!data) return null;
+  return (
+    <section className="section" aria-labelledby={hid}>
+      <div className="section-header">
+        <h2 className="section-title" id={hid}>History</h2>
+        <Link href="/history" className="view-all-link">View all</Link>
+      </div>
+      {data.history.length === 0 ? <p className="sys-muted">No workouts yet.</p> : (
+        <ul className="list">
+          {data.history.map(d => {
+            const t = historyText(d, me.distanceUnit);
+            return (
+              <li key={d.day}>
+                <Link href={`/session/${d.sessions[0].id}`} className="list-row">
+                  <div><div className="list-title">{t.title}</div><div className="list-sub">{t.sub}</div></div>
+                  {d.xp != null && <div className={`list-val ${d.xp > 0 ? "earned" : "list-val-none"}`}>{d.xp > 0 ? signedXp(d.xp) : "0"}<small>XP</small></div>}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
   );
 }
 
@@ -105,27 +203,6 @@ function Lifting({ d }: { d: Data }) {
         </div>
       </div>
 
-      <div className="card section">
-        <div className="card-header"><span className="card-title">Best lifts</span><span className="row-sub">all time</span></div>
-        {d.lifting.best.length === 0 ? <p className="text-muted" style={{ fontSize: 13 }}>Log some weighted sets to see your best lifts.</p> : (
-          <div className="table-wrap">
-            <table className="data-table">
-              <thead><tr><th>Exercise</th><th>Est. 1RM</th><th>Best set</th><th>Heaviest</th><th>Date</th></tr></thead>
-              <tbody>
-                {d.lifting.best.map(b => (
-                  <tr key={b.exerciseId}>
-                    <td><Link href={`/exercises/${b.exerciseId}`}>{b.name}</Link></td>
-                    <td className="text-mono">{fmtWeight(b.e1rmKg, u)} {u}</td>
-                    <td className="text-mono">{fmtWeight(b.weightKg, u)} × {b.reps}</td>
-                    <td className="text-mono">{fmtWeight(b.heaviestKg, u)} {u}</td>
-                    <td>{fmtDate(b.date)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
     </>
   );
 }
