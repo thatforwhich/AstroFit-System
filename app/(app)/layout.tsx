@@ -6,6 +6,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import ActivityPicker from "@/app/components/ActivityPicker";
 import Icon from "@/app/components/Icon";
 import { MeContext, type Me } from "@/app/components/MeContext";
+import { ShellContext, type LiveWorkout } from "@/app/components/ShellContext";
 import QuickCardio from "@/app/components/QuickCardio";
 import { api, useApi } from "@/lib/client";
 import { activeTab, BAR, DAILY_HREF, hidesBar, isActive, LOADOUTS_HREF, moreItems, splitHref } from "@/lib/nav";
@@ -17,7 +18,7 @@ import "./shell.css";
 // The app shell (SPEC.md §14): one phone-width column at every width, a bottom bar (Home, Quests,
 // Train, Progress, More) and the Train and More sheets. Styles in ./shell.css.
 
-type Live = { id: number; name: string };
+type Live = LiveWorkout;
 type SheetKind = "train" | "more";
 const ROW_ICON = 20;
 
@@ -102,7 +103,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               <Icon name="chevron" />
             </Link>
           )}
-          {children}
+          <ShellContext.Provider value={{ openTrain: from => openSheet("train", from), live }}>{children}</ShellContext.Provider>
         </main>
 
         {!inSession && (

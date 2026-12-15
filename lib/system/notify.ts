@@ -7,7 +7,7 @@
 
 import { addDays } from "../tz";
 import type { EngineResult, LedgerEntry } from "./engine";
-import { DAILY_PARTS, type DailyPart, type Rules } from "./rules";
+import { DAILY_PARTS, rankName, type DailyPart, type Rules } from "./rules";
 
 export type DuePush = {
   /** Recorded in system_seen once sent. Always starts with "push:". */
@@ -104,7 +104,7 @@ export function duePushes(result: EngineResult, today: string, localTime: string
     out.push({
       key: pushKey(e.key), covers: [e.key], url: URL, tag: "system-rank", ttlSeconds: cfg.ttl.event,
       title: "RANK ASCENSION",
-      body: `Your rank is now ${e.rank}. New limits apply from tomorrow.`,
+      body: `${e.rank ? `Your rank is now ${rankName(e.rank)}.` : "Your rank has risen."} New limits apply from tomorrow.`,
     });
   }
   return out;

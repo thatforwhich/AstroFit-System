@@ -116,8 +116,8 @@ describe("push job (SPEC §11, M5)", () => {
 
 describe("app-wide popups", () => {
   it("are empty when the System is unconfigured or off", () => {
-    expect(popupsView(1)).toEqual({ popups: [], unseenCount: 0 });
+    expect(popupsView(1)).toEqual({ popups: [], unseenCount: 0, context: null });
     updateConfig(1, { enabled: false });
-    expect(popupsView(1)).toEqual({ popups: [], unseenCount: 0 });
+    expect(popupsView(1)).toEqual({ popups: [], unseenCount: 0, context: null });
   });
 });

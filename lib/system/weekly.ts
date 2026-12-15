@@ -10,6 +10,15 @@ import type { Snapshot } from "./snapshot";
 
 export type WeeklyQuest = "attendance" | "seven_for_seven" | "know_your_body" | "wildcard" | "clean_sweep";
 
+/** The weekly quests' names, as the screens and the log show them (SPEC §5). */
+export const WEEKLY_NAMES: Readonly<Record<WeeklyQuest, string>> = {
+  attendance: "Full attendance", seven_for_seven: "Seven for seven", know_your_body: "Know your body", wildcard: "Wildcard", clean_sweep: "Clean sweep",
+};
+/** What this week's wildcard asks for, in a word or two, for the log. */
+export const WILDCARD_NAMES: Readonly<Record<Wildcard, string>> = {
+  record: "new record", volume: "more working sets", rpe: "RPE on every set", extra: "one extra workout",
+};
+
 export type WeeklyQuestStatus = {
   quest: WeeklyQuest;
   xp: number;
@@ -29,6 +38,10 @@ export type WeekStatus = {
   workouts: number;
   /** The weekly target in effect. */
   target: number;
+  /** Days this week (on or after the start date, up to today) with the daily quest cleared: Seven for seven's progress. */
+  dailies: number;
+  /** Days this week (same span) with a weigh-in: Know your body's progress. */
+  weighIns: number;
   /**
    * SPEC §6.2: no shortfall penalty for a week that contains the start date or a paused day. Weeks
    * that end before the start date are exempt too (SPEC §2: those days never give penalties); the
@@ -159,12 +172,17 @@ export function weeklyEvaluator(input: WeeklyInput) {
       if (!q.clearedOn || q.clearedOn > today || q.clearedOn < startDate) continue;
       events.push({
         key: `weekly:${week}:${q.quest}`, day: q.clearedOn, kind: "weekly_cleared", quest: q.quest, xp: q.xp,
-        reason: q.quest === "wildcard" ? `Weekly quest cleared: wildcard (${wildcard})` : `Weekly quest cleared: ${q.quest.replace(/_/g, " ")}`,
+        reason: q.quest === "wildcard" ? `Weekly quest cleared: Wildcard (${WILDCARD_NAMES[wildcard]})` : `Weekly quest cleared: ${WEEKLY_NAMES[q.quest]}`,
       });
     }
     // `week` is a Monday, so week <= startDate means the week contains the start date or ends before it.
     let shortfallExempt = week <= startDate;
     for (let i = 0; i < 7 && !shortfallExempt; i++) if (paused.has(addDays(week, i))) shortfallExempt = true;
-    return { status: { week, isoWeek: isoWeek(week), wildcard, quests, workouts: workouts.length, target, shortfallExempt }, events };
+    let dailies = 0;
+    for (let d = from; d <= to; d = addDays(d, 1)) if (dailyCleared.has(d)) dailies++;
+    return {
+      status: { week, isoWeek: isoWeek(week), wildcard, quests, workouts: workouts.length, target, dailies, weighIns: weighIns.length, shortfallExempt },
+      events,
+    };
   };
 }
