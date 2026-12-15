@@ -1,6 +1,7 @@
 // M4: storage, cache, config, popups and quick log against a scratch SQLite file built with
 // upstream's own migrations. Synthetic rows only; DATABASE_PATH points at a temp file.
 // R2: the weekly target in config, today's workout and the weekly shortfall in the view.
+// R4: the live view of a workout in progress and its finish tally.
 import { createHash } from "crypto";
 import fs from "fs";
 import os from "os";
@@ -18,12 +19,12 @@ const dir = vi.hoisted(() => {
 
 import { closeDb, db, nowIso, SCHEMA_VERSION } from "../../db";
 import { HttpError, type UserRow } from "../../api";
-import { activeSession, createSession } from "../../repo/sessions";
+import { activeSession, createSession, finishSession } from "../../repo/sessions";
 import { backupConfig } from "../../backup";
 import { makeBackup, restore } from "../../backupCore";
 import type { LedgerEntry } from "../engine";
 import { RULES, RULES_VERSION } from "../rules";
-import { compute, historyStamp, markPopupsSeen, OUTPUT_VERSION, POPUP_KINDS, popupsView, quickLogDaily, systemView, updateConfig, DAILY_SESSION_NAME } from "../service";
+import { compute, historyStamp, markPopupsSeen, OUTPUT_VERSION, POPUP_KINDS, popupsView, quickLogDaily, sessionView, systemView, updateConfig, DAILY_SESSION_NAME } from "../service";
 import { scrollsFor } from "../scrolls";
 import { cleanOverrides, ensureSystemTables, getConfig, readCache, saveConfig, SCHEMA_SETTING, SYSTEM_SCHEMA_VERSION, writeCache } from "../store";
 import { addDays, localDay } from "../../tz";
@@ -485,3 +486,42 @@ describe("backup and restore with System tables (M4 schema change)", () => {
 });
 
 void os;
+
+describe("live view and finish tally (R4)", () => {
+  it("projects a live workout, then tallies the same XP once it is finished", () => {
+    const now = nowIso();
+    updateConfig(1, { enabled: true, startDate: addDays(today(), -20) }, now);
+    benched(`${addDays(today(), -3)}T10:00:00Z`);
+    const sid = createSession(user(), { name: "Live", startedAt: now });
+    const b = Number(db.prepare("INSERT INTO blocks (session_id, kind, exercise_id) VALUES (?, 'lift', ?)").run(sid, builtin("Bench Press", "barbell")).lastInsertRowid);
+    const ids = [0, 1, 2, 3, 4].map(i => Number(db.prepare("INSERT INTO sets (block_id, position, weight_kg, reps, done, done_at) VALUES (?, ?, 60, 8, ?, ?)")
+      .run(b, i, i < 4 ? 1 : 0, i < 4 ? now : null).lastInsertRowid));
+
+    const live = sessionView(1, sid, now);
+    if (!live.configured) throw new Error("not configured");
+    expect(live).toMatchObject({ finished: false, blocked: null, counts: true, loadedSets: 4 });
+    expect(Object.keys(live.setXp).map(Number)).toEqual(ids.slice(0, 4)); // the unticked set has none
+    expect(live.total).toBeGreaterThan(0);
+    // The live session isn't finished, so the cached result doesn't hold its XP yet.
+    expect(compute(1, now)!.result.state.totalXp).toBe(live.before.totalXp);
+
+    finishSession(user(), sid);
+    const tally = sessionView(1, sid, now);
+    if (!tally.configured) throw new Error("not configured");
+    expect(tally.finished).toBe(true);
+    expect(tally.total).toBe(live.total);
+    expect(tally.quests).toEqual(live.quests);
+    expect(tally.setXp).toEqual(live.setXp);
+    expect(compute(1, now)!.result.state.totalXp).toBe(live.after.totalXp);
+  });
+
+  it("is unconfigured without a System, and 404 for another user's workout or a missing one", () => {
+    const sid = createSession(user(), { name: "Live" });
+    expect(sessionView(1, sid)).toEqual({ configured: false });
+    updateConfig(2, { enabled: true }, nowIso());
+    expect(statusOf(() => sessionView(2, sid))).toBe(404);
+    updateConfig(1, { enabled: true }, nowIso());
+    expect(statusOf(() => sessionView(1, sid))).toBe(200);
+    expect(statusOf(() => sessionView(1, 999_999))).toBe(404);
+  });
+});

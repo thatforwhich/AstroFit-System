@@ -4,7 +4,7 @@
 // AstroFit's own repo functions. Server-only: it uses lib/db.ts.
 
 import { createHash } from "crypto";
-import { bad } from "../api";
+import { bad, notFound } from "../api";
 import { db, nowIso } from "../db";
 import { addLiftBlock, addSet, createSession, deleteSet, getSession, updateSet } from "../repo/sessions";
 import type { UserRow } from "../api";
@@ -13,6 +13,7 @@ import { resolveDailyMapping, runEngine, weeklyTargetOf, type EngineResult, type
 import { DAILY_PARTS, RULES, RULES_VERSION, type DailyPart } from "./rules";
 import { bodyweightSummary } from "./bodyweight";
 import { remaining } from "./notify";
+import { projectSession } from "./projection";
 import { loadSnapshot, type Snapshot } from "./snapshot";
 import {
   ensureSystemTables, getConfig, markSeen, readCache, saveConfig, seenKeys, writeCache, type StoredConfig,
@@ -101,6 +102,19 @@ export function popupsView(userId: number, now?: string) {
   const unseen = unseenPopups(userId, c.result);
   const { level, xpToNext } = c.result.state;
   return { popups: unseen.slice(-MAX_POPUPS), unseenCount: unseen.length, context: { today: c.today, level, xpToNext } };
+}
+
+/**
+ * GET /api/system/live?session=N (R4): the workout screen's live view, what finishing that session
+ * now would add (SPEC §4, §14). For a finished session it is the finish tally. The engine's cached
+ * result is the "unfinished" side of a live session, so only the "finished" side runs here.
+ */
+export function sessionView(userId: number, sessionId: number, now = nowIso()) {
+  const c = compute(userId, now);
+  if (!c) return { configured: false as const };
+  const p = projectSession(c.snapshot, sessionId, c.config, c.today, now, RULES, c.result);
+  if (!p) throw notFound("Workout not found");
+  return { configured: true as const, ...p };
 }
 
 /** The response of GET /api/system. */

@@ -99,7 +99,7 @@ describe("momentumOn (SPEC §4)", () => {
 describe("workoutEvents (SPEC §4)", () => {
   const day = (o: Partial<WorkoutDay> = {}): WorkoutDay => ({
     workout: { day: "2026-12-01", sessions: [], loadedSets: 12, counts: true },
-    effortRaw: 0, inol: 0, loadout: null, beat: [], records: [], ...o,
+    effort: [], effortRaw: 0, inol: 0, loadout: null, beat: [], records: [], ...o,
   });
   const list = (d: WorkoutDay, m: number) => workoutEvents(d, m, RULES).map(e => `${e.key}:${e.kind}:${e.xp}`);
 

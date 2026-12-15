@@ -16,7 +16,7 @@ import type { Snapshot, SnapshotExercise } from "./snapshot";
 import { patternMap, statsCalculator, type Stats, type StatsProgress } from "./stats";
 import { attendanceByWeek, rankForLevel, trialMet, trialText, type TrialContext, type TrialRank } from "./trials";
 import { weeklyEvaluator, type WeekStatus, type WeeklyEvent } from "./weekly";
-import { cardioByDay, momentumOn, workoutDays, workoutEvents, type WorkoutQuestKind } from "./workouts";
+import { cardioByDay, momentumOn, recentWorkouts, workoutDays, workoutEvents, type WorkoutDay, type WorkoutQuestKind } from "./workouts";
 
 export type DailyMapping = Record<DailyPart, number[]>;
 
@@ -261,6 +261,18 @@ export function weeklyTargetOf(config: Pick<SystemConfig, "weeklyTarget">, rules
 const rankIdx = (r: Rank) => RANKS.indexOf(r);
 const TRIAL_RANKS: TrialRank[] = ["D", "C", "B", "A", "S"];
 
+/**
+ * SPEC §4: the days whose workout counts for XP, momentum, attendance and activity: a counted
+ * workout on or after the start date, not after today, on a day that isn't paused. None while the
+ * System is off or before it starts.
+ */
+export function countedDays(days: Map<string, WorkoutDay>, config: SystemConfig, today: string, paused: Set<string>): Set<string> {
+  const counted = new Set<string>();
+  if (!config.enabled || config.startDate > today) return counted;
+  for (const [day, d] of days) if (d.workout.counts && day >= config.startDate && day <= today && !paused.has(day)) counted.add(day);
+  return counted;
+}
+
 export function runEngine(snapshot: Snapshot, config: SystemConfig, today: string, rules: Rules = RULES): EngineResult {
   if (!isDay(today)) throw new Error(`today must be YYYY-MM-DD, got ${today}`);
   if (!isDay(config.startDate)) throw new Error(`startDate must be YYYY-MM-DD, got ${config.startDate}`);
@@ -287,8 +299,7 @@ export function runEngine(snapshot: Snapshot, config: SystemConfig, today: strin
   // SPEC §4: one workout per local day. Days before the start date are history only; workouts on
   // paused days count for nothing (no XP, momentum, attendance or activity).
   const days = workoutDays(snapshot, tz, rules);
-  const counted = new Set<string>();
-  if (running) for (const [day, d] of days) if (d.workout.counts && day >= config.startDate && day <= today && !paused.has(day)) counted.add(day);
+  const counted = countedDays(days, config, today, paused);
   const recordDays = new Set<string>();
   for (const [day, d] of days) if (d.records.length > 0 && day >= config.startDate && day <= today && !paused.has(day)) recordDays.add(day);
 
@@ -495,15 +506,13 @@ export function runEngine(snapshot: Snapshot, config: SystemConfig, today: strin
       }
     }
 
-    let recentWorkouts = 0;
-    for (let i = 1; i <= rules.momentum.days; i++) if (counted.has(addDays(today, -i))) recentWorkouts++;
     workout = {
       day: today,
       loadedSets: days.get(today)?.workout.loadedSets ?? 0,
       minLoadedSets: rules.workout.minLoadedSets,
       counts: counted.has(today),
       momentum: momentumOn(today, counted, target, rules),
-      recentWorkouts,
+      recentWorkouts: recentWorkouts(today, counted, rules),
       xp: ledger.filter(e => e.day === today && e.key.startsWith(`workout:${today}`)).reduce((n, e) => n + e.xp, 0),
     };
     week = evalWeek(mondayOf(today), today, progress.dailyCleared).status;

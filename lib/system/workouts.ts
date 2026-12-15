@@ -26,6 +26,8 @@ export type Workout = {
 /** What one day's workout earned before momentum, worked out against the days before it. */
 export type WorkoutDay = {
   workout: Workout;
+  /** Every set of the day in order, with its INOL and set XP (0 for sets that earn nothing). */
+  effort: EffortSet[];
   /** Sum of set XP before the cap and momentum (SPEC §4 Effort). */
   effortRaw: number;
   /** INOL that earned XP (capped sets excluded), for the ledger's reason. */
@@ -153,7 +155,7 @@ export function workoutDays(snapshot: Snapshot, tz: string, rules: Rules): Map<s
       }
     }
 
-    out.set(day, { workout, effortRaw, inol, loadout, beat, records });
+    out.set(day, { workout, effort, effortRaw, inol, loadout, beat, records });
 
     // This day is now history for the days after it.
     for (const ex of exercises) {
@@ -166,12 +168,16 @@ export function workoutDays(snapshot: Snapshot, tz: string, rules: Rules): Map<s
   return out;
 }
 
+/** SPEC §4: W, the counted workouts in the momentum window before `day` (not counting `day`). */
+export function recentWorkouts(day: string, counted: Set<string>, rules: Rules): number {
+  let n = 0;
+  for (let i = 1; i <= rules.momentum.days; i++) if (counted.has(addDays(day, -i))) n++;
+  return n;
+}
+
 /** SPEC §4 momentum for a workout on `day`: W = counted workouts in the days before it. */
 export function momentumOn(day: string, counted: Set<string>, weeklyTarget: number, rules: Rules): number {
-  const m = rules.momentum;
-  let n = 0;
-  for (let i = 1; i <= m.days; i++) if (counted.has(addDays(day, -i))) n++;
-  return 1 + m.bonus * Math.min(1, n / (2 * weeklyTarget));
+  return 1 + rules.momentum.bonus * Math.min(1, recentWorkouts(day, counted, rules) / (2 * weeklyTarget));
 }
 
 /** Momentum for a reason line: two decimals at most, no trailing zeros (×1, ×1.08, ×1.5). */
