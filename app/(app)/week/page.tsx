@@ -63,6 +63,14 @@ export default function WeekPage() {
   const cardioM = w.reduce((a, s) => a + s.cardioM, 0);
   const days = new Set(w.map(s => new Date(s.startedAt).getDay()));
   const bw = data.body[0];
+  const bwPrev = data.body[1];
+  // Change since the weigh-in before: a sign only when it moved (as shown, after rounding).
+  const bwChange = (() => {
+    if (!bw || !bwPrev) return null;
+    const d = fmtWeight(Math.abs(bw.weight_kg - bwPrev.weight_kg), me.weightUnit);
+    if (Number(d) === 0) return "no change";
+    return `${bw.weight_kg > bwPrev.weight_kg ? "+" : "-"}${d}`;
+  })();
 
   return (
     <div className="page">
@@ -129,7 +137,7 @@ export default function WeekPage() {
           <div className="stat-card accent-purple"><div className="stat-card-label">Lift volume</div><div className="stat-card-value">{Math.round(kgTo(vol, me.weightUnit)).toLocaleString()}</div><div className="stat-card-sub">{me.weightUnit} · {liftSets} sets</div></div>
           <div className="stat-card accent-cyan"><div className="stat-card-label">Cardio</div><div className="stat-card-value">{fmtDuration(cardioS, { long: true }) || "0m"}</div><div className="stat-card-sub">{fmtDistance(cardioM, me.distanceUnit) || 0} {me.distanceUnit}</div></div>
           <Link href="/body" className="stat-card accent-cyan"><div className="stat-card-label">Body weight</div><div className="stat-card-value">{bw ? fmtWeight(bw.weight_kg, me.weightUnit) : "—"}</div>
-            <div className="stat-card-sub">{bw ? `${me.weightUnit}${data.body[1] ? ` · ${bw.weight_kg >= data.body[1].weight_kg ? "+" : ""}${fmtWeight(bw.weight_kg - data.body[1].weight_kg, me.weightUnit)}` : ""}` : "Tap to log"}</div></Link>
+            <div className="stat-card-sub">{bw ? `${me.weightUnit} · ${bwChange ?? "first weigh-in"}` : "Tap to log"}</div></Link>
         </div>
       </div>
 

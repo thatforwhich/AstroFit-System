@@ -142,6 +142,19 @@ describe("sound: the mute switch", () => {
     expect(lfo.outputs.size).toBe(0);
   });
 
+  it("unhooks every node of a sound once it has played", async () => {
+    const audio = fakeAudio();
+    vi.stubGlobal("window", Object.assign(new EventTarget(), { AudioContext: audio.AudioContext, ...storage() }));
+    const { playSound } = await load();
+
+    playSound("quest");
+    playSound("levelUp");
+    for (const n of audio.nodes) n.onended?.(); // every source has played out
+    vi.advanceTimersByTime(5000);
+    // Only the shared limiter stays plugged in, ready for the next sound.
+    expect(audio.nodes.filter(n => n.outputs.size > 0).map(n => n.kind)).toEqual(["limiter"]);
+  });
+
   it("does nothing, and doesn't throw, without Web Audio", async () => {
     vi.stubGlobal("window", Object.assign(new EventTarget(), storage()));
     const { playSound, setMuted } = await load();

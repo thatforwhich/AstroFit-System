@@ -281,6 +281,17 @@ describe("keep the screen on: holdScreenOn", () => {
     expect(b.request).toHaveBeenCalledTimes(2); // letting go ourselves never asks again
   });
 
+  it("asks again when a lock arrives already let go, but not endlessly", async () => {
+    // The browser let go between granting the lock and the request coming back: no release event
+    // will reach us, since it fired before we could listen.
+    const request = vi.fn(async () => { const s = new FakeSentinel(); s.drop(); return s; });
+    const document = fakeDoc();
+    const stop = holdScreenOn({ wakeLock: { request }, document });
+    for (let i = 0; i < 6; i++) await flush();
+    expect(request).toHaveBeenCalledTimes(4); // the first ask and three more
+    stop();
+  });
+
   it("stops asking when the browser keeps letting go, until the page is shown again", async () => {
     const b = fakeBrowser();
     const stop = holdScreenOn(b.env);

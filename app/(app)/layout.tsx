@@ -139,7 +139,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           <TrainSheet live={live} opener={sheet.from} onClose={closeSheet} onFollow={follow} onStartFailed={reloadActive}
             onCardio={() => { setSheet(null); setCardio("pick"); }} />
         )}
-        {sheet?.kind === "more" && <MoreSheet me={me} path={path} opener={sheet.from} onClose={closeSheet} onLogout={logout} />}
+        {sheet?.kind === "more" && <MoreSheet me={me} path={path} opener={sheet.from} onClose={closeSheet} onFollow={follow} onLogout={logout} />}
 
         {cardio === "pick" && <ActivityPicker onClose={() => setCardio(null)} onPick={id => setCardio(id)} />}
         {typeof cardio === "number" && (
@@ -257,8 +257,8 @@ function TrainSheet({ live, opener, onClose, onFollow, onCardio, onStartFailed }
   );
 }
 
-function MoreSheet({ me, path, opener, onClose, onLogout }: {
-  me: Me; path: string; opener: HTMLElement | null; onClose: () => void; onLogout: () => void;
+function MoreSheet({ me, path, opener, onClose, onFollow, onLogout }: {
+  me: Me; path: string; opener: HTMLElement | null; onClose: () => void; onFollow: (href: string) => void; onLogout: () => void;
 }) {
   const [muted, setMutedState] = useState(isMuted);
   useEffect(() => {
@@ -277,7 +277,7 @@ function MoreSheet({ me, path, opener, onClose, onLogout }: {
     <Sheet title="More" opener={opener} onClose={onClose}>
       <nav className="shell-more-grid" aria-label="Pages">
         {moreItems(me.isAdmin).map(i => (
-          <Link key={i.href} href={i.href} onClick={onClose} aria-current={isActive(path, i.href) ? "page" : undefined}
+          <Link key={i.href} href={i.href} onClick={() => { onFollow(i.href); onClose(); }} aria-current={isActive(path, i.href) ? "page" : undefined}
             className={`shell-more-item ${isActive(path, i.href) ? "is-active" : ""}`}>
             <Glyph name={i.icon} size={ROW_ICON} />
             <span>{i.label}</span>

@@ -90,21 +90,25 @@ export function holdScreenOn(env: WakeLockEnv | null = browserEnv()): () => void
 
   const letGo = (s: Sentinel | null) => { if (s && s.released !== true) quietly(() => s.release()); };
 
+  // The browser let go on its own. While the page is still on screen, ask again straight away
+  // (once hidden, ask() waits); a browser that keeps letting go (battery saver) gets its way until
+  // the page is next shown.
+  const dropped = () => { if (++drops <= MAX_DROPS) ask(); };
+
   const settle = (s: Sentinel | null) => {
     pending = false;
     const hiddenMeanwhile = stale;
     stale = false;
     if (s && (stopped || hiddenMeanwhile)) letGo(s);
+    else if (s?.released === true) dropped(); // let go before it even got here
     else if (s) {
       sentinel = s;
-      // The browser let go on its own (older browsers have no `released`, so this is how they say
-      // it). While the page is still on screen, ask again straight away; once hidden, ask() waits.
-      // A browser that keeps letting go (battery saver) gets its way until the page is next shown.
+      // Older browsers have no `released`: the event is how they say they let go.
       try {
         s.addEventListener?.("release", () => {
           if (sentinel !== s) return; // we let go ourselves (hidden or stopped)
           sentinel = null;
-          if (++drops <= MAX_DROPS) ask();
+          dropped();
         });
       } catch { /* ignore */ }
     }

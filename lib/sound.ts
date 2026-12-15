@@ -152,7 +152,7 @@ function bell(ac: AudioContext, out: AudioNode, at: number, prime: number, level
     osc.connect(env).connect(out);
     osc.start(at);
     osc.stop(end + 0.05);
-    osc.onended = () => env.disconnect();
+    osc.onended = () => { osc.disconnect(); env.disconnect(); };
   }
   // The strike: a very short, muffled knock of noise, felt more than heard.
   const len = Math.floor(ac.sampleRate * 0.04);
@@ -168,7 +168,7 @@ function bell(ac: AudioContext, out: AudioNode, at: number, prime: number, level
   kg.gain.value = 0.12 * level;
   knock.connect(muffle).connect(kg).connect(out);
   knock.start(at);
-  knock.onended = () => kg.disconnect();
+  knock.onended = () => { knock.disconnect(); muffle.disconnect(); kg.disconnect(); };
 }
 
 /** Quest cleared: one deep toll, about two seconds. Returns how long it runs, in seconds. */
