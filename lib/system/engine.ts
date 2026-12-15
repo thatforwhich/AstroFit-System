@@ -1,20 +1,22 @@
 // The System engine: a pure function of history.
 //   engine(snapshot, config, today, rules) → ledger + state
 // No DB, no clock, no randomness. Same input, same output. See SPEC.md §2.
-// M1: daily quest (§3), XP and levels (§7). M2: plan quests (§4), weekly quests and streaks (§5).
+// M1: daily quest (§3), XP and levels (§7). M2: weekly quests and streaks (§5).
 // M3: penalties, XP floor, decay, Comeback and pause (§6), ranks and trials (§8), stats (§9).
+// R2 (spec v2): workout quests, effort and momentum on free-form workouts (§4), the weekly target
+// and its shortfall penalty (§5, §6.2), cardio XP (§10b).
 //
 // The day loop is sequential because rank feeds back into the daily quest: each day's targets
 // use the rank at the start of that day, which depends on XP and trials up to the day before.
 
 import { addDays, localDay, mondayOf, safeTz } from "../tz";
 import { finishedInOrder, liftHistory } from "./lifts";
-import { matchPlan, planEvents, plannedDays, type PlanEvent, type PlanOutcome } from "./plan";
 import { DAILY_PARTS, RANKS, RULES, levelForXp, streakBonusXp, xpForLevel, type DailyPart, type DailyTargets, type Rank, type Rules } from "./rules";
 import type { Snapshot, SnapshotExercise } from "./snapshot";
 import { patternMap, statsCalculator, type Stats, type StatsProgress } from "./stats";
 import { attendanceByWeek, rankForLevel, trialMet, trialText, type TrialContext, type TrialRank } from "./trials";
 import { weeklyEvaluator, type WeekStatus, type WeeklyEvent } from "./weekly";
+import { cardioByDay, momentumOn, workoutDays, workoutEvents, type WorkoutQuestKind } from "./workouts";
 
 export type DailyMapping = Record<DailyPart, number[]>;
 
@@ -36,11 +38,13 @@ export type SystemConfig = {
    * weight > 0 of one of them that day meets it. Defaults to the four daily exercises.
    */
   weightedVariant?: number[];
+  /** SPEC §5: counted workouts a week, 1–7. Defaults to rules.weeklyTarget.default. */
+  weeklyTarget?: number;
 };
 
 export type LedgerKind =
   | "daily_cleared" | "daily_missed" | "weigh_in" | "level_up"
-  | PlanEvent["kind"] | WeeklyEvent["kind"] | "streak_bonus"
+  | WorkoutQuestKind | "cardio" | WeeklyEvent["kind"] | "week_short" | "streak_bonus"
   | "penalty_cleared" | "penalty_failed" | "penalty_void"
   | "decay_warning" | "rank_decay" | "comeback"
   | "trial_cleared" | "rank_up" | "rank_down";
@@ -85,10 +89,22 @@ export type SystemState = {
   streak: number;
 };
 
-export type PlanStatus = "cleared" | "open" | "missed";
-
-/** A planned session as the System page shows it. */
-export type PlanDay = PlanOutcome & { status: PlanStatus };
+/** SPEC §4: today's workout as the System shows it. */
+export type WorkoutToday = {
+  day: string;
+  /** Working sets with a load in today's finished sessions. */
+  loadedSets: number;
+  /** Working sets with a load a workout needs to count. */
+  minLoadedSets: number;
+  /** True once today's workout counts (never on a paused day). */
+  counts: boolean;
+  /** Momentum for a workout today (SPEC §4): 1 to 1.5. */
+  momentum: number;
+  /** Counted workouts in the momentum window before today. */
+  recentWorkouts: number;
+  /** XP today's workout quests gave so far. */
+  xp: number;
+};
 
 /** SPEC §6.1: today's penalty quest, after a missed daily yesterday. */
 export type PenaltyQuest = {
@@ -122,10 +138,10 @@ export type EngineResult = {
   ledger: LedgerEntry[];
   state: SystemState;
   today: DailyDay;
-  /** Today's planned session, or null on a rest day. */
-  plan: PlanDay | null;
-  /** Yesterday's planned session if it is still open: it can be made up today. */
-  makeUp: PlanDay | null;
+  /** Today's workout, or null before the start date or when disabled. */
+  workout: WorkoutToday | null;
+  /** SPEC §5: the weekly target in effect. */
+  weeklyTarget: number;
   /** The weekly quests of today's week, or null before the start date or when disabled. */
   week: WeekStatus | null;
   /** Today's penalty quest, if yesterday's daily was missed. */
@@ -234,6 +250,14 @@ export function pausedDays(pauses: Pause[] = [], rules: Rules = RULES): Set<stri
   return out;
 }
 
+/** SPEC §5: the weekly target from config, a whole number from rules.weeklyTarget.min to max. */
+export function weeklyTargetOf(config: Pick<SystemConfig, "weeklyTarget">, rules: Rules = RULES): number {
+  const t = rules.weeklyTarget;
+  const v = config.weeklyTarget;
+  if (typeof v !== "number" || !Number.isFinite(v)) return t.default;
+  return Math.min(t.max, Math.max(t.min, Math.round(v)));
+}
+
 const rankIdx = (r: Rank) => RANKS.indexOf(r);
 const TRIAL_RANKS: TrialRank[] = ["D", "C", "B", "A", "S"];
 
@@ -258,15 +282,18 @@ export function runEngine(snapshot: Snapshot, config: SystemConfig, today: strin
   const meetsOn = (day: string, t: DailyTargets) => meets(totalsByDay.get(day) ?? ZERO, t) && (!t.weightedVariant || weightedDays.has(day));
 
   const running = config.enabled && config.startDate <= today;
-  // Planned days that fall on paused days are dropped: no quest, no penalty, no attendance.
-  const outcomes: PlanOutcome[] = running
-    ? matchPlan(snapshot, plannedDays(snapshot, config.startDate, today, tz), tz, rules).filter(o => !paused.has(o.day))
-    : [];
-  const showUpDays = new Map<string, number>();
-  for (const o of outcomes) if (o.doneOn && !paused.has(o.doneOn)) showUpDays.set(o.doneOn, (showUpDays.get(o.doneOn) ?? 0) + 1);
+  const target = weeklyTargetOf(config, rules);
+
+  // SPEC §4: one workout per local day. Days before the start date are history only; workouts on
+  // paused days count for nothing (no XP, momentum, attendance or activity).
+  const days = workoutDays(snapshot, tz, rules);
+  const counted = new Set<string>();
+  if (running) for (const [day, d] of days) if (d.workout.counts && day >= config.startDate && day <= today && !paused.has(day)) counted.add(day);
+  const recordDays = new Set<string>();
+  for (const [day, d] of days) if (d.records.length > 0 && day >= config.startDate && day <= today && !paused.has(day)) recordDays.add(day);
 
   const progress: StatsProgress = { dailyCleared: new Set(), paused, rankOn: new Map() };
-  const statsAt = statsCalculator({ snapshot, tz, startDate: config.startDate, plan: outcomes, totalsByDay, dailyExercises, history, rules });
+  const statsAt = statsCalculator({ snapshot, tz, startDate: config.startDate, counted, target, totalsByDay, dailyExercises, history, rules });
 
   const ledger: LedgerEntry[] = [];
   let totalXp = 0;
@@ -299,8 +326,7 @@ export function runEngine(snapshot: Snapshot, config: SystemConfig, today: strin
   let rank: Rank = "E";
   let streak = 0;
   let streakStart = "";
-  let plan: PlanDay | null = null;
-  let makeUp: PlanDay | null = null;
+  let workout: WorkoutToday | null = null;
   let week: WeekStatus | null = null;
   let penalty: PenaltyQuest | null = null;
   let inactive = 0;
@@ -312,11 +338,17 @@ export function runEngine(snapshot: Snapshot, config: SystemConfig, today: strin
 
   if (running) {
     const scheduled = new Map<string, LedgerEntry[]>();
-    for (const e of planEvents(snapshot, outcomes, history, today, rules)) scheduled.set(e.day, [...(scheduled.get(e.day) ?? []), e]);
+    const schedule = (e: LedgerEntry) => scheduled.set(e.day, [...(scheduled.get(e.day) ?? []), e]);
+    for (const day of [...counted].sort()) for (const e of workoutEvents(days.get(day)!, momentumOn(day, counted, target, rules), rules)) schedule(e);
+    // SPEC §10b: cardio XP. Never a workout; paused days give nothing.
+    for (const [day, c] of cardioByDay(snapshot, tz, rules)) {
+      if (day < config.startDate || day > today || paused.has(day) || c.xp <= 0) continue;
+      schedule({ key: `cardio:${day}`, day, kind: "cardio", xp: c.xp, reason: `Cardio: ${c.minutes} min` });
+    }
 
-    const evalWeek = weeklyEvaluator({ snapshot, tz, startDate: config.startDate, plan: outcomes, dailyExercises, history, rules });
+    const evalWeek = weeklyEvaluator({ snapshot, tz, startDate: config.startDate, counted, target, recordDays, paused, dailyExercises, rules });
     const weeklyDone = new Set<string>();
-    const attendance = attendanceByWeek(outcomes);
+    const attendance = attendanceByWeek(counted, target);
     const sessions = finishedInOrder(snapshot).map(s => ({ s, day: localDay(s.startedAt, tz) }));
     const patternOf = patternMap(snapshot);
     const savesUsed = new Map<string, number>();
@@ -385,20 +417,30 @@ export function runEngine(snapshot: Snapshot, config: SystemConfig, today: strin
 
       for (const e of scheduled.get(day) ?? []) apply(e);
 
-      // Weekly quests of this week and last week (make-ups and the RPE wildcard settle after Sunday).
+      // Weekly quests of this week and last week (the RPE wildcard settles after Sunday).
       const thisWeek = mondayOf(day);
       for (const w of [addDays(thisWeek, -7), thisWeek]) {
         if (w < mondayOf(config.startDate)) continue;
-        for (const { quest: _q, ...e } of evalWeek(w, day, progress.dailyCleared).events) {
+        const { status, events } = evalWeek(w, day, progress.dailyCleared);
+        for (const { quest: _q, ...e } of events) {
           if (weeklyDone.has(e.key)) continue;
           weeklyDone.add(e.key);
           apply(e);
+        }
+        // SPEC §6.2: at the end of Sunday, −100 XP per counted workout short of the weekly target.
+        const short = status.target - status.workouts;
+        if (w === thisWeek && day === addDays(w, 6) && over && !status.shortfallExempt && short > 0) {
+          apply({
+            key: `week_short:${w}`, day, kind: "week_short", xp: short * rules.penalty.weekShortXp,
+            reason: `Weekly target missed: ${status.workouts} of ${status.target} workout${status.target === 1 ? "" : "s"}`,
+          });
         }
       }
 
       // SPEC §6.4: activity, decay and Comeback.
       if (!isPaused) {
-        const active = progress.dailyCleared.has(day) || showUpDays.has(day);
+        // A cleared penalty quest also clears the day's daily (its targets are higher), so it counts here.
+        const active = progress.dailyCleared.has(day) || counted.has(day);
         const base = Math.min(rankIdx(rankForLevel(level, rules)), trialsCleared);
         if (active) inactive = 0;
         else if (over) {
@@ -412,14 +454,14 @@ export function runEngine(snapshot: Snapshot, config: SystemConfig, today: strin
           }
         }
         if (tiers > 0) {
-          let dailies = 0, planned = 0;
+          let dailies = 0, workouts = 0;
           for (let i = 0; i < rules.decay.comebackDays; i++) {
             const d = addDays(day, -i);
             if (paused.has(d)) continue;
             if (progress.dailyCleared.has(d)) dailies++;
-            planned += showUpDays.get(d) ?? 0;
+            if (counted.has(d)) workouts++;
           }
-          if (dailies >= rules.decay.comebackDailies && planned >= rules.decay.comebackSessions) {
+          if (dailies >= rules.decay.comebackDailies && workouts >= rules.decay.comebackWorkouts) {
             ledger.push({ key: `comeback:${day}`, day, kind: "comeback", xp: 0, reason: `Comeback: ${tiers} decay tier${tiers > 1 ? "s" : ""} removed` });
             tiers = 0;
             inactive = 0;
@@ -453,11 +495,17 @@ export function runEngine(snapshot: Snapshot, config: SystemConfig, today: strin
       }
     }
 
-    const statusOf = (o: PlanOutcome, open: boolean): PlanDay => ({ ...o, status: o.doneOn ? "cleared" : open ? "open" : "missed" });
-    const t = outcomes.find(o => o.day === today);
-    if (t) plan = statusOf(t, true);
-    const y = outcomes.find(o => o.day === addDays(today, -1));
-    if (y && (!y.doneOn || y.madeUp)) makeUp = statusOf(y, true);
+    let recentWorkouts = 0;
+    for (let i = 1; i <= rules.momentum.days; i++) if (counted.has(addDays(today, -i))) recentWorkouts++;
+    workout = {
+      day: today,
+      loadedSets: days.get(today)?.workout.loadedSets ?? 0,
+      minLoadedSets: rules.workout.minLoadedSets,
+      counts: counted.has(today),
+      momentum: momentumOn(today, counted, target, rules),
+      recentWorkouts,
+      xp: ledger.filter(e => e.day === today && e.key.startsWith(`workout:${today}`)).reduce((n, e) => n + e.xp, 0),
+    };
     week = evalWeek(mondayOf(today), today, progress.dailyCleared).status;
   }
 
@@ -478,7 +526,7 @@ export function runEngine(snapshot: Snapshot, config: SystemConfig, today: strin
   }));
 
   return {
-    rulesVersion: rules.version, ledger, state: stateFor(totalXp, rank, streak), today: todayDaily, plan, makeUp, week,
+    rulesVersion: rules.version, ledger, state: stateFor(totalXp, rank, streak), today: todayDaily, workout, weeklyTarget: target, week,
     penalty, trials, stats: statsAt(today, progress),
     decay: { inactiveDays: inactive, tiers, warning: inactive >= rules.decay.warnDays },
     paused: paused.has(today),

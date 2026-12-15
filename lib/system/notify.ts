@@ -1,6 +1,6 @@
 // M5: which System push notifications are due right now. Pure: the engine result, today, the local
 // wall-clock time and the keys already pushed or seen in → a list of pushes out. No DB, no clock.
-// lib/system/pushJob.ts runs this every minute and does the sending (SPEC §11, M5).
+// lib/system/pushJob.ts runs this every minute and does the sending (M5, SPEC §16).
 //
 // Every push has a stable key ("push:…"), recorded once sent, so a restart or a second tick never
 // sends the same one twice. Wording is original.

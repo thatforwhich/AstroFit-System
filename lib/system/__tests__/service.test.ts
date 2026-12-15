@@ -1,5 +1,6 @@
 // M4: storage, cache, config, popups and quick log against a scratch SQLite file built with
 // upstream's own migrations. Synthetic rows only; DATABASE_PATH points at a temp file.
+// R2: the weekly target in config, today's workout and the weekly shortfall in the view.
 import fs from "fs";
 import os from "os";
 import path from "path";
@@ -15,20 +16,21 @@ const dir = vi.hoisted(() => {
 });
 
 import { closeDb, db, nowIso, SCHEMA_VERSION } from "../../db";
-import type { UserRow } from "../../api";
+import { HttpError, type UserRow } from "../../api";
 import { activeSession, createSession } from "../../repo/sessions";
 import { backupConfig } from "../../backup";
 import { makeBackup, restore } from "../../backupCore";
-import { RULES_VERSION } from "../rules";
-import { compute, markPopupsSeen, quickLogDaily, systemView, updateConfig, DAILY_SESSION_NAME } from "../service";
-import { ensureSystemTables, getConfig, readCache, SCHEMA_SETTING, SYSTEM_SCHEMA_VERSION, writeCache } from "../store";
+import type { LedgerEntry } from "../engine";
+import { RULES, RULES_VERSION } from "../rules";
+import { compute, markPopupsSeen, popupsView, quickLogDaily, systemView, updateConfig, DAILY_SESSION_NAME } from "../service";
+import { cleanOverrides, ensureSystemTables, getConfig, readCache, saveConfig, SCHEMA_SETTING, SYSTEM_SCHEMA_VERSION, writeCache } from "../store";
 import { addDays, localDay } from "../../tz";
 
 const user = () => db.prepare("SELECT * FROM users WHERE id = 1").get() as UserRow;
 const today = () => localDay(nowIso(), "UTC");
 
-function builtin(name: string) {
-  return (db.prepare("SELECT id FROM exercises WHERE is_builtin = 1 AND name = ? AND equipment = 'bodyweight'").get(name) as { id: number }).id;
+function builtin(name: string, equipment = "bodyweight") {
+  return (db.prepare("SELECT id FROM exercises WHERE is_builtin = 1 AND name = ? AND equipment = ?").get(name, equipment) as { id: number }).id;
 }
 
 /** A finished session with done sets at `at`: [exercise name, reps or seconds][]. */
@@ -42,6 +44,20 @@ function logged(at: string, sets: [string, number][], name = "Synthetic") {
   return sid;
 }
 const E_DAILY: [string, number][] = [["Push Up", 20], ["Crunch", 20], ["Squat", 30], ["Plank", 60]];
+
+/** A finished session of `n` barbell bench sets at 60 kg × 8 at `at`. Four make a counted workout (SPEC §4). */
+function benched(at: string, n = 4) {
+  const sid = Number(db.prepare("INSERT INTO sessions (user_id, name, started_at, ended_at) VALUES (1, 'Bench', ?, ?)").run(at, at).lastInsertRowid);
+  const b = Number(db.prepare("INSERT INTO blocks (session_id, kind, exercise_id) VALUES (?, 'lift', ?)").run(sid, builtin("Bench Press", "barbell")).lastInsertRowid);
+  for (let i = 0; i < n; i++) db.prepare("INSERT INTO sets (block_id, position, weight_kg, reps, done, done_at) VALUES (?, ?, 60, 8, 1, ?)").run(b, i, at);
+  return sid;
+}
+
+/** The HTTP status an API call fails with (200 if it doesn't). */
+function statusOf(fn: () => unknown) {
+  try { fn(); } catch (e) { return e instanceof HttpError ? e.status : 500; }
+  return 200;
+}
 
 function reset() {
   closeDb();
@@ -117,7 +133,7 @@ describe("config", () => {
   });
 });
 
-describe("recompute and cache (SPEC §10)", () => {
+describe("recompute and cache (SPEC §15)", () => {
   it("reuses the cache until history, config or rules change", () => {
     updateConfig(1, { enabled: true }); // computes once for its response
     expect(compute(1)!.cached).toBe(true);
@@ -167,6 +183,132 @@ describe("recompute and cache (SPEC §10)", () => {
     expect(v.ledger.entries[0].day >= v.ledger.entries[v.ledger.entries.length - 1].day).toBe(true);
     const p2 = systemView(1, { offset: 1 });
     expect(p2.configured && p2.ledger.entries[0]).toEqual(v.ledger.entries[1]);
+  });
+});
+
+describe("weekly target (SPEC §5)", () => {
+  it("defaults to 4 and round-trips through the overrides JSON", () => {
+    let v = updateConfig(1, { enabled: true });
+    expect(v.configured && [v.config.weeklyTarget, v.weeklyTarget]).toEqual([4, 4]);
+    expect(getConfig(db, 1)!.weeklyTarget).toBeUndefined();
+
+    v = updateConfig(1, { weeklyTarget: 3 });
+    expect(v.configured && [v.config.weeklyTarget, v.weeklyTarget, v.week?.target]).toEqual([3, 3, 3]);
+    expect(getConfig(db, 1)!.weeklyTarget).toBe(3);
+    // Stored with the other overrides: no column of its own.
+    const row = db.prepare("SELECT overrides FROM system_config WHERE user_id = 1").get() as { overrides: string };
+    expect(JSON.parse(row.overrides)).toEqual({ weeklyTarget: 3 });
+
+    // Leaving it out keeps it, next to other overrides.
+    const pushup = builtin("Push Up");
+    v = updateConfig(1, { tz: "Europe/Athens", dailyMap: { pushup: [pushup] } });
+    expect(v.configured && v.config.weeklyTarget).toBe(3);
+    expect(getConfig(db, 1)).toMatchObject({ tz: "Europe/Athens", weeklyTarget: 3, dailyMap: { pushup: [pushup] } });
+    updateConfig(1, { weeklyTarget: 1 });
+    updateConfig(1, { weeklyTarget: 7 });
+    expect(getConfig(db, 1)!.weeklyTarget).toBe(7);
+  });
+
+  it("rejects anything but a whole number from 1 to 7 with a 400, and saves nothing", () => {
+    updateConfig(1, { enabled: true, weeklyTarget: 5 });
+    for (const t of [0, 8, 2.5, "4", null, -1, true, [4]]) {
+      expect(statusOf(() => updateConfig(1, { weeklyTarget: t, tz: "Europe/Athens" })), JSON.stringify(t)).toBe(400);
+    }
+    expect(() => updateConfig(1, { weeklyTarget: 8 })).toThrow(/weeklyTarget/);
+    expect(getConfig(db, 1)).toMatchObject({ weeklyTarget: 5, tz: "UTC" });
+  });
+
+  it("ignores a bad stored value and uses the default", () => {
+    updateConfig(1, { enabled: true, weeklyTarget: 2 });
+    for (const raw of ['{"weeklyTarget":9}', '{"weeklyTarget":2.5}', '{"weeklyTarget":"3"}', '{"weeklyTarget":0}', "not json"]) {
+      db.prepare("UPDATE system_config SET overrides = ? WHERE user_id = 1").run(raw);
+      expect(getConfig(db, 1)!.weeklyTarget).toBeUndefined();
+      const v = systemView(1);
+      expect(v.configured && [v.config.weeklyTarget, v.weeklyTarget]).toEqual([4, 4]);
+    }
+    expect(cleanOverrides({ weeklyTarget: 6, other: 1 })).toEqual({ weeklyTarget: 6 });
+  });
+
+  it("recomputes when only the target changes", () => {
+    const now = "2026-12-16T18:00:00Z"; // a Wednesday
+    updateConfig(1, { enabled: true, startDate: "2026-12-14" }, now);
+    benched("2026-12-14T10:00:00Z");
+    benched("2026-12-16T10:00:00Z");
+    let c = compute(1, now)!;
+    expect(compute(1, now)!.cached).toBe(true);
+    const attendance = (x: typeof c) => x.result.week!.quests.find(q => q.quest === "attendance")!.clearedOn;
+    expect(attendance(c)).toBeNull(); // 2 of 4
+    expect(c.result.workout!.momentum).toBe(1.0625); // 1 workout in the last 14 days; full momentum takes 8
+
+    // The cache key hashes the config, so a new target alone forces a recompute.
+    saveConfig(db, 1, { ...getConfig(db, 1)!, weeklyTarget: 2 }, now);
+    c = compute(1, now)!;
+    expect(c.cached).toBe(false);
+    expect(c.result.weeklyTarget).toBe(2);
+    expect(attendance(c)).toBe("2026-12-16");
+    expect(c.result.workout!.momentum).toBe(1.125); // full momentum now takes 4
+
+    // Through the API the response already carries the new target, and the cache holds it.
+    const before = readCache(db, 1)!.historyStamp;
+    const v = updateConfig(1, { weeklyTarget: 3 }, now);
+    expect(v.configured && v.weeklyTarget).toBe(3);
+    expect(readCache(db, 1)!.historyStamp).not.toBe(before);
+    expect(compute(1, now)!).toMatchObject({ cached: true, result: { weeklyTarget: 3 } });
+  });
+});
+
+describe("workout and week in the view (SPEC §4, §5)", () => {
+  it("shows today's workout, its momentum and XP, and the week's workouts against the target", () => {
+    const now = "2026-12-16T18:00:00Z"; // a Wednesday
+    updateConfig(1, { enabled: true, startDate: "2026-12-01", weeklyTarget: 2 }, now);
+    for (const d of ["2026-12-09", "2026-12-14", "2026-12-16"]) benched(`${d}T10:00:00Z`);
+    const v = systemView(1, { now });
+    if (!v.configured) throw new Error();
+    expect(v).not.toHaveProperty("plan");
+    expect(v).not.toHaveProperty("makeUp");
+    expect(v.weeklyTarget).toBe(2);
+    // Two counted workouts in the 14 days before today, against a target of 2: 1 + 0.5 × 2/4.
+    expect(v.workout).toMatchObject({ day: "2026-12-16", loadedSets: 4, minLoadedSets: 4, counts: true, recentWorkouts: 2, momentum: 1.25 });
+    const todays = compute(1, now)!.result.ledger.filter(e => e.key.startsWith("workout:2026-12-16"));
+    expect(todays.map(e => e.kind)).toEqual(expect.arrayContaining(["workout_show_up", "workout_effort"]));
+    expect(v.workout!.xp).toBe(todays.reduce((n, e) => n + e.xp, 0));
+    expect(v.workout!.xp).toBeGreaterThan(0);
+    expect(v.week).toMatchObject({ week: "2026-12-14", workouts: 2, target: 2, shortfallExempt: false });
+    expect(v.week!.quests.find(q => q.quest === "attendance")!.clearedOn).toBe("2026-12-16");
+  });
+
+  it("has no workout or week before the start date, and no shortfall in the start week", () => {
+    updateConfig(1, { enabled: true, startDate: "2026-12-20" }, "2026-12-16T18:00:00Z");
+    const before = systemView(1, { now: "2026-12-16T18:00:00Z" });
+    expect(before.configured && [before.workout, before.week]).toEqual([null, null]);
+    const first = systemView(1, { now: "2026-12-20T18:00:00Z" }); // Sunday of the start week
+    expect(first.configured && first.week).toMatchObject({ week: "2026-12-14", workouts: 0, shortfallExempt: true });
+    expect(first.configured && first.workout).toMatchObject({ loadedSets: 0, counts: false, momentum: 1, recentWorkouts: 0, xp: 0 });
+  });
+});
+
+describe("weekly shortfall popup (SPEC §6.2)", () => {
+  it("pops up once after a short week", () => {
+    // Start Tuesday Dec 1 (that week is exempt). Dailies every day, so there is XP to lose and no
+    // penalty quests; one workout in the week of Dec 7 against a target of 2.
+    const now = "2026-12-14T09:00:00Z"; // Monday
+    updateConfig(1, { enabled: true, startDate: "2026-12-01", weeklyTarget: 2 }, now);
+    for (let d = "2026-12-01"; d <= "2026-12-13"; d = addDays(d, 1)) logged(`${d}T08:00:00.000Z`, E_DAILY);
+    benched("2026-12-08T10:00:00Z");
+
+    const short = (popups: LedgerEntry[]) => popups.filter(p => p.kind === "week_short");
+    let v = systemView(1, { now });
+    if (!v.configured) throw new Error();
+    expect(short(v.popups)).toEqual([expect.objectContaining({ key: "week_short:2026-12-07", day: "2026-12-13", kind: "week_short" })]);
+    // One short: the full penalty, or less if the XP floor holds (SPEC §6.3).
+    expect(short(v.popups)[0].xp).toBeLessThan(0);
+    expect(short(v.popups)[0].xp).toBeGreaterThanOrEqual(RULES.penalty.weekShortXp);
+    expect(short(popupsView(1, now).popups)).toHaveLength(1);
+
+    markPopupsSeen(1, { keys: ["week_short:2026-12-07"] }, now);
+    v = systemView(1, { now });
+    expect(v.configured && short(v.popups)).toEqual([]);
+    expect(short(popupsView(1, now).popups)).toEqual([]);
   });
 });
 

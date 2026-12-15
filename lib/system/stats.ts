@@ -1,9 +1,8 @@
 // SPEC §9: derived stats, 0–100, over a rolling window ending on a day. Pure.
 // Curves are linear starting points from rules.stats, tuned in M6.
 
-import { addDays, localDay } from "../tz";
+import { addDays, localDay, mondayOf } from "../tz";
 import { bestE1rm, finishedInOrder, isWorking, type LiftHistory } from "./lifts";
-import type { PlanOutcome } from "./plan";
 import { DAILY_PARTS, STAT_NAMES, STR_PATTERNS, type DailyPart, type Pattern, type Rank, type Rules, type StatName } from "./rules";
 import type { Snapshot, SnapshotSession } from "./snapshot";
 
@@ -13,8 +12,10 @@ export type StatsInput = {
   snapshot: Snapshot;
   tz: string;
   startDate: string;
-  /** Planned days on non-paused days, matched to sessions. */
-  plan: PlanOutcome[];
+  /** Days with a counted workout (SPEC §4), on or after the start date and not paused. */
+  counted: Set<string>;
+  /** The weekly target: counted workouts a week (SPEC §5). */
+  target: number;
   totalsByDay: Map<string, Record<DailyPart, number>>;
   dailyExercises: Set<number>;
   history: LiftHistory;
@@ -59,7 +60,7 @@ export function patternMap(snapshot: Snapshot): Map<number, Pattern> {
 }
 
 export function statsCalculator(input: StatsInput) {
-  const { snapshot, tz, startDate, plan, totalsByDay, dailyExercises, history, rules } = input;
+  const { snapshot, tz, startDate, counted, target, totalsByDay, dailyExercises, history, rules } = input;
   const r = rules.stats;
   const weeks = r.windowDays / 7;
   const sessions = finishedInOrder(snapshot).map(s => ({
@@ -75,26 +76,43 @@ export function statsCalculator(input: StatsInput) {
     const inWindow = (d: string) => d >= from && d <= day;
     const win = sessions.filter(w => inWindow(w.day));
 
-    // STR: best e1RM per pattern ÷ latest body weight, against a fixed standard per pattern.
+    // STR: best e1RM per pattern ÷ latest body weight, against a fixed standard per pattern,
+    // averaged over the patterns trained in the window. A pattern you don't train never counts against you.
     let bw = 0;
     for (const b of weights) if (b.date <= day) bw = b.weightKg!;
     let str = 0;
     if (bw > 0) {
       const bests = patternBests(win.map(w => w.s), patternOf);
-      str = STR_PATTERNS.reduce((n, pat) => n + clamp01((bests.get(pat) ?? 0) / bw / r.strStandards[pat]), 0) / STR_PATTERNS.length;
+      const trained = STR_PATTERNS.flatMap(pat => {
+        const best = bests.get(pat) ?? 0;
+        return best > 0 ? [clamp01(best / bw / r.strStandards[pat])] : [];
+      });
+      str = trained.length ? trained.reduce((a, b) => a + b, 0) / trained.length : 0;
     }
 
-    // VIT: share of planned sessions done + share of dailies cleared, over judged days.
-    const judged = (d: string) => d >= startDate && inWindow(d) && !p.paused.has(d);
-    const plannedHere = plan.filter(o => judged(o.day) && ((o.doneOn != null && o.doneOn <= day) || addDays(o.day, rules.makeupDays) < day));
-    const planShare = plannedHere.length ? plannedHere.filter(o => o.doneOn != null && o.doneOn <= day).length / plannedHere.length : null;
+    // VIT: share of the weekly target met (each week: min(1, counted ÷ target)) + share of dailies cleared.
+    // Weeks that contain the start date, come before it or hold a paused day are left out (they have no
+    // shortfall either); the current week counts only once its target is met.
+    const weekShares: number[] = [];
+    for (let w = mondayOf(from); w <= day; w = addDays(w, 7)) {
+      const sunday = addDays(w, 6);
+      if (w <= startDate) continue;
+      let pausedWeek = false;
+      for (let i = 0; i < 7; i++) if (p.paused.has(addDays(w, i))) pausedWeek = true;
+      if (pausedWeek) continue;
+      let n = 0;
+      for (let d = w; d <= sunday && d <= day; d = addDays(d, 1)) if (counted.has(d)) n++;
+      if (sunday >= day && n < target) continue;
+      weekShares.push(Math.min(1, n / target));
+    }
+    const targetShare = weekShares.length ? weekShares.reduce((a, b) => a + b, 0) / weekShares.length : null;
     const dailyDays: string[] = [];
     for (let d = from > startDate ? from : startDate; d <= day; d = addDays(d, 1)) {
       if (p.paused.has(d)) continue;
       if (d < day || p.dailyCleared.has(d)) dailyDays.push(d);
     }
     const dailyShare = dailyDays.length ? dailyDays.filter(d => p.dailyCleared.has(d)).length / dailyDays.length : null;
-    const vitParts = [planShare, dailyShare].filter((v): v is number => v != null);
+    const vitParts = [targetShare, dailyShare].filter((v): v is number => v != null);
     const vit = vitParts.length ? vitParts.reduce((a, b) => a + b, 0) / vitParts.length : 0;
 
     // END: weekly working sets vs target, plus daily-quest work vs that day's targets.
