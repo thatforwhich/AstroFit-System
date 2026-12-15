@@ -88,6 +88,7 @@ export default function SettingsPage() {
 
       <div className="card section">
         <div className="card-title" style={{ marginBottom: 6 }}>Your data</div>
+        {/* Run import and Strava are hidden (SPEC.md §14): /settings/runs and the Strava routes stay, with no way in from here. */}
         <div className="settings-row">
           <div><div className="settings-label">Import from Strong</div><div className="settings-hint">Bring in your Strong workout history (CSV export)</div></div>
           <Link href="/settings/import" className="btn-secondary btn-sm"><Icon name="upload" size={14} /> Import</Link>

@@ -10,8 +10,11 @@ import { fmtWeight, kgTo, toKg } from "@/lib/units";
 
 // Body fat and tape measurements are hidden (SPEC.md §14), not gone: entries can still hold them.
 // Saving a weigh-in never sends them, so it leaves them as they are; deleting one deletes the
-// whole entry, hidden values included.
-type Entry = { id: number; date: string; weightKg: number | null; notes: string | null };
+// whole entry, hidden values included, and the confirmation says so.
+type Entry = {
+  id: number; date: string; weightKg: number | null; notes: string | null;
+  bodyFatPct?: number | null; measurements?: Record<string, number> | null;
+};
 type Form = { weight: string; notes: string };
 
 const EMPTY: Form = { weight: "", notes: "" };
@@ -62,7 +65,10 @@ export default function BodyPage() {
   }
 
   async function remove(en: Entry) {
-    if (!confirm(`Delete the entry for ${fmtDate(en.date)}?`)) return;
+    const hidden = [en.bodyFatPct != null && "body fat", Object.keys(en.measurements ?? {}).length > 0 && "tape measurements"]
+      .filter(Boolean).join(" and ");
+    const also = hidden ? ` The ${hidden} saved with it will be deleted too.` : "";
+    if (!confirm(`Delete the entry for ${fmtDate(en.date)}?${also}`)) return;
     // The whole entry, including values this page no longer shows (tape, body fat).
     try { await api(`/api/body/${en.id}`, { method: "DELETE" }); await reload(); }
     catch (x) { setErr((x as Error).message); }

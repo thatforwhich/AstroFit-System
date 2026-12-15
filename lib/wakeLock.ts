@@ -59,6 +59,8 @@ export type WakeLockEnv = {
     addEventListener(type: "visibilitychange", listener: () => void): void;
     removeEventListener(type: "visibilitychange", listener: () => void): void;
   };
+  /** The clock, in ms. Date.now unless a test passes its own. */
+  now?: () => number;
 };
 
 function browserEnv(): WakeLockEnv | null {
@@ -70,8 +72,13 @@ function quietly(f: () => Promise<unknown>) {
   try { f().catch(() => {}); } catch { /* ignore */ }
 }
 
-/** How many times in a row the browser may let go while the page is on screen before we stop asking. */
+/**
+ * How many times in a row the browser may let go while the page is on screen before we stop
+ * asking. "In a row" means each lock went before it had held for HELD_MS; a lock that held that
+ * long starts the count over, so a long workout never runs out of asks.
+ */
 const MAX_DROPS = 3;
+const HELD_MS = 60_000;
 
 /**
  * Keeps the screen on until the returned function is called.
@@ -82,33 +89,38 @@ export function holdScreenOn(env: WakeLockEnv | null = browserEnv()): () => void
   const wakeLock = env?.wakeLock;
   if (!env || !wakeLock) return () => {};
   const doc = env.document;
+  const now = env.now ?? Date.now;
   let sentinel: Sentinel | null = null;
   let pending = false; // a request is on its way
   let stale = false;   // the page was hidden while it was, so what it brings back may be gone already
   let stopped = false;
-  let drops = 0;       // the browser let go while the page was on screen, since it was last shown
+  let drops = 0;       // the browser let go while the page was on screen, in a row
 
   const letGo = (s: Sentinel | null) => { if (s && s.released !== true) quietly(() => s.release()); };
 
-  // The browser let go on its own. While the page is still on screen, ask again straight away
-  // (once hidden, ask() waits); a browser that keeps letting go (battery saver) gets its way until
-  // the page is next shown.
-  const dropped = () => { if (++drops <= MAX_DROPS) ask(); };
+  // The browser let go on its own, after holding the lock for `heldFor` ms. While the page is
+  // still on screen, ask again straight away (once hidden, ask() waits); a browser that keeps
+  // letting go at once (battery saver) gets its way until the page is next shown.
+  const dropped = (heldFor: number) => {
+    if (heldFor >= HELD_MS) drops = 0;
+    if (++drops <= MAX_DROPS) ask();
+  };
 
   const settle = (s: Sentinel | null) => {
     pending = false;
     const hiddenMeanwhile = stale;
     stale = false;
     if (s && (stopped || hiddenMeanwhile)) letGo(s);
-    else if (s?.released === true) dropped(); // let go before it even got here
+    else if (s?.released === true) dropped(0); // let go before it even got here
     else if (s) {
       sentinel = s;
+      const since = now();
       // Older browsers have no `released`: the event is how they say they let go.
       try {
         s.addEventListener?.("release", () => {
           if (sentinel !== s) return; // we let go ourselves (hidden or stopped)
           sentinel = null;
-          dropped();
+          dropped(now() - since);
         });
       } catch { /* ignore */ }
     }

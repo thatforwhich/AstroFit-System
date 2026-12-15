@@ -292,6 +292,16 @@ describe("keep the screen on: holdScreenOn", () => {
     stop();
   });
 
+  it("keeps asking through a long workout: a lock that held for a while starts the count over", async () => {
+    let t = 0;
+    const b = fakeBrowser();
+    const stop = holdScreenOn({ ...b.env, now: () => t });
+    for (let i = 0; i < 6; i++) { await flush(); t += 120_000; b.sentinels.at(-1)!.drop(); } // every 2 minutes
+    await flush();
+    expect(b.request).toHaveBeenCalledTimes(7); // asked again after every drop
+    stop();
+  });
+
   it("stops asking when the browser keeps letting go, until the page is shown again", async () => {
     const b = fakeBrowser();
     const stop = holdScreenOn(b.env);
