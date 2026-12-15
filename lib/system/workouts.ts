@@ -174,7 +174,8 @@ export function momentumOn(day: string, counted: Set<string>, weeklyTarget: numb
   return 1 + m.bonus * Math.min(1, n / (2 * weeklyTarget));
 }
 
-const times = (m: number) => `×${m.toFixed(2).replace(/0$/, "")}`;
+/** Momentum for a reason line: two decimals at most, no trailing zeros (×1, ×1.08, ×1.5). */
+const times = (m: number) => `×${Number(m.toFixed(2))}`;
 
 /** The ledger events of one counted workout. Show up, Effort and Loadout complete are scaled by momentum. */
 export function workoutEvents(d: WorkoutDay, momentum: number, rules: Rules): WorkoutEvent[] {

@@ -110,6 +110,13 @@ describe("workoutEvents (SPEC §4)", () => {
     ]);
   });
 
+  it("writes momentum in the reasons with at most two decimals and no trailing zeros", () => {
+    const reasons = (m: number) => workoutEvents(day({ effortRaw: 10, inol: 0.4, loadout: "Push Day" }), m, RULES).map(e => e.reason);
+    expect(reasons(1)).toEqual(["Workout: 12 working sets (momentum ×1)", "Effort: 0.40 INOL (momentum ×1)", "Loadout complete: Push Day (momentum ×1)"]);
+    expect(reasons(1.5)[0]).toBe("Workout: 12 working sets (momentum ×1.5)");
+    expect(reasons(1 + 0.5 / 6)[0]).toBe("Workout: 12 working sets (momentum ×1.08)");
+  });
+
   it("caps Effort at 150 before momentum, and leaves it out when nothing was earned", () => {
     expect(list(day({ effortRaw: 400, inol: 16 }), 1.5)).toEqual(["workout:2026-12-01:workout_show_up:60", "workout:2026-12-01:effort:workout_effort:225"]);
     expect(list(day(), 1)).toEqual(["workout:2026-12-01:workout_show_up:40"]);

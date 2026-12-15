@@ -29,7 +29,11 @@ export type WeekStatus = {
   workouts: number;
   /** The weekly target in effect. */
   target: number;
-  /** SPEC §6.2: no shortfall penalty for a week that contains the start date or a paused day. */
+  /**
+   * SPEC §6.2: no shortfall penalty for a week that contains the start date or a paused day. Weeks
+   * that end before the start date are exempt too (SPEC §2: those days never give penalties); the
+   * engine never asks for them.
+   */
   shortfallExempt: boolean;
 };
 
@@ -158,6 +162,7 @@ export function weeklyEvaluator(input: WeeklyInput) {
         reason: q.quest === "wildcard" ? `Weekly quest cleared: wildcard (${wildcard})` : `Weekly quest cleared: ${q.quest.replace(/_/g, " ")}`,
       });
     }
+    // `week` is a Monday, so week <= startDate means the week contains the start date or ends before it.
     let shortfallExempt = week <= startDate;
     for (let i = 0; i < 7 && !shortfallExempt; i++) if (paused.has(addDays(week, i))) shortfallExempt = true;
     return { status: { week, isoWeek: isoWeek(week), wildcard, quests, workouts: workouts.length, target, shortfallExempt }, events };
