@@ -155,7 +155,7 @@ describe("cardioByDay (SPEC §10b)", () => {
     const s = snap([
       session("2026-12-01T08:00:00Z", [], { cardio: [cardioBlock(9.99), cardioBlock(10.5)] }), // 9 min: nothing; 10 min
       session("2026-12-01T18:00:00Z", [], { cardio: [cardioBlock(40)] }),
-      session("2026-12-02T04:00:00Z", [], { cardio: [cardioBlock(20), { blockId: 999, durationS: null }] }),
+      session("2026-12-02T04:00:00Z", [], { cardio: [cardioBlock(20), { blockId: 999, durationS: null, distanceM: null }] }),
       session("2026-12-02T12:00:00Z", [], { cardio: [cardioBlock(30)], endedAt: null }),
     ]);
     expect(cardioByDay(s, "UTC", RULES)).toEqual(new Map([

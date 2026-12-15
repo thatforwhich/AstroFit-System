@@ -26,9 +26,9 @@ function addSet(blockId: number, o: { reps?: number; weight?: number; duration?:
 }
 
 /** A cardio block with its cardio row. */
-function addCardio(sessionId: number, durationS: number | null, done: 0 | 1 = 1) {
+function addCardio(sessionId: number, durationS: number | null, done: 0 | 1 = 1, distanceM: number | null = null) {
   const block = addBlock(sessionId, null, "cardio");
-  db.prepare("INSERT INTO cardio (block_id, duration_s, done) VALUES (?, ?, ?)").run(block, durationS, done);
+  db.prepare("INSERT INTO cardio (block_id, duration_s, distance_m, done) VALUES (?, ?, ?, ?)").run(block, durationS, distanceM, done);
   return block;
 }
 
@@ -123,11 +123,11 @@ describe("snapshot", () => {
     expect([none, bad, notList].map(id => ex.get(id)?.primaryMuscle)).toEqual([null, null, null]);
   });
 
-  it("reads done cardio blocks with their duration; lift sets come only from lift blocks", () => {
+  it("reads done cardio blocks with their duration and distance; lift sets come only from lift blocks", () => {
     const s = addSession(1, "2026-12-01T10:00:00Z");
     const bench = addBlock(s, builtin("Bench Press", "barbell"));
     addSet(bench, { weight: 60, reps: 8, doneAt: "2026-12-01T10:05:00Z" });
-    const run = addCardio(s, 1200);
+    const run = addCardio(s, 1200, 1, 5200);
     addCardio(s, 900, 0); // not done
     addBlock(s, null, "cardio"); // no cardio row
     const untimed = addCardio(s, null);
@@ -135,7 +135,7 @@ describe("snapshot", () => {
     db.prepare("INSERT INTO cardio (block_id, duration_s, done) VALUES (?, 600, 1)").run(bench); // a cardio row under a lift block
 
     const [session] = loadSnapshot(db, 1).sessions;
-    expect(session.cardio).toEqual([{ blockId: run, durationS: 1200 }, { blockId: untimed, durationS: null }]);
+    expect(session.cardio).toEqual([{ blockId: run, durationS: 1200, distanceM: 5200 }, { blockId: untimed, durationS: null, distanceM: null }]);
     expect(session.sets.map(x => [x.blockId, x.weightKg, x.reps])).toEqual([[bench, 60, 8]]);
   });
 

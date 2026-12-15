@@ -33,8 +33,8 @@ export function session(startedAt: string, sets: SnapshotSet[], extra: Partial<S
 }
 
 /** A done cardio block lasting `minutes` (fractions allowed), for `session(..., { cardio: [...] })`. */
-export function cardioBlock(minutes: number): SnapshotCardio {
-  return { blockId: nextId++, durationS: Math.round(minutes * 60) };
+export function cardioBlock(minutes: number, distanceM: number | null = null): SnapshotCardio {
+  return { blockId: nextId++, durationS: Math.round(minutes * 60), distanceM };
 }
 
 /** Exactly the rank-E daily targets, all done at `at`. */
