@@ -50,7 +50,9 @@ export default function LoadoutSets({ sets, setsCount, unit, addedWeight, onChan
   }
   function setKind(i: number, kind: SetKind) {
     put(i, { kind });
-    if (kind !== "warmup") setSame(false); // the shortcut's line only holds normal sets
+    // A set that joins the working sets (or becomes drop or failure) may not match the shared line, so
+    // the shortcut turns off; warm-ups sit outside it.
+    if (kind !== "warmup") setSame(false);
   }
   function toggleSame(on: boolean) {
     setSame(on);

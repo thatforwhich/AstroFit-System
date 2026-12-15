@@ -276,7 +276,9 @@ export function startFromBlocks(user: UserRow, name: string, blocks: RoutineBloc
     const sid = createSession(user, { name });
     for (const b of blocks) {
       if (b.kind === "lift" && b.exerciseId) {
-        const own = cleanLoadoutSets(b.sets);
+        // A timed exercise has no numbers (addLiftBlock drops them), so whatever came with it isn't checked.
+        const timed = getExerciseRow(user.id, Number(b.exerciseId)).log_type === "time";
+        const own = timed ? { ok: true as const, sets: null } : cleanLoadoutSets(b.sets);
         if (!own.ok) throw bad(own.error);
         addLiftBlock(user, sid, Number(b.exerciseId), {
           setsCount: b.setsCount, repMin: b.repMin, repMax: b.repMax, restS: b.restS,

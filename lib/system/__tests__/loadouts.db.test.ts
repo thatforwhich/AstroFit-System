@@ -222,6 +222,12 @@ describe("starting a loadout (SPEC §14)", () => {
     expect(liftsOf(alice(), sid)).toEqual([{ exerciseId: BENCH(), sets: [["normal", 60, 10], ["normal", 60, 9]] }]);
   });
 
+  it("starts a builder workout with a timed exercise whatever sets came with it, since timed blocks have no numbers", () => {
+    const sid = startFromBlocks(alice(), "Built", [liftBlock(PLANK(), [set(60, -8)], { setsCount: 2 })]);
+    // Started, and the numbers were dropped: two plain sets from the block (reps from its rep range).
+    expect(liftsOf(alice(), sid)).toEqual([{ exerciseId: PLANK(), sets: [["normal", null, 8], ["normal", null, 8]] }]);
+  });
+
   it("starts a builder workout with the numbers it was given, and checks them", () => {
     history(1, hoursAgo(24), BENCH(), [[60, 10]]);
     expect(statusOf(() => startFromBlocks(alice(), "Built", [liftBlock(BENCH(), [set(60, -8)])]))).toBe(400);

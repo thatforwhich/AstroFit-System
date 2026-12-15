@@ -177,7 +177,8 @@ export function matchWorkout(loadout: readonly LoadoutBlockIn[], workout: readon
   const out: LoadoutMatch[] = [];
   loadout.forEach((b, index) => {
     if (b.kind !== "lift" || b.exerciseId == null || b.logType === "time") return;
-    const j = workout.findIndex((w, k) => !used.has(k) && w.exerciseId === b.exerciseId);
+    // A block with only warm-ups done doesn't take the slot: a later block of the exercise with work can.
+    const j = workout.findIndex((w, k) => !used.has(k) && w.exerciseId === b.exerciseId && workingCount(w.sets) > 0);
     if (j < 0) return;
     used.add(j);
     const today = workout[j].sets.slice(0, MAX_LOADOUT_SETS).map(s => ({ kind: s.kind, weightKg: s.weightKg, reps: s.reps }));
@@ -188,7 +189,10 @@ export function matchWorkout(loadout: readonly LoadoutBlockIn[], workout: readon
   return out;
 }
 
-/** Working sets in a few words, in the user's unit: "3 × 8 at 60 kg", or "60 × 8, 62.5 × 6 kg". */
+/**
+ * Working sets in a few words, in the user's unit: "3 × 8 at 60 kg", "60 × 8, 62.5 × 6 kg", or, when
+ * only some sets have a weight, "60 kg × 8, 10 reps".
+ */
 export function describeSets(sets: readonly LoadoutSet[] | null | undefined, unit: WeightUnit): string {
   const work = (sets ?? []).filter(s => !isWarmup(s));
   if (!work.length) return "";
@@ -198,5 +202,6 @@ export function describeSets(sets: readonly LoadoutSet[] | null | undefined, uni
     return first.weightKg == null ? `${work.length} × ${reps(first)}` : `${work.length} × ${reps(first)} at ${fmtWeight(first.weightKg, unit)} ${unit}`;
   }
   if (work.every(s => s.weightKg == null)) return `${work.map(reps).join(", ")} reps`;
-  return `${work.map(s => (s.weightKg == null ? reps(s) : `${fmtWeight(s.weightKg, unit)} × ${reps(s)}`)).join(", ")} ${unit}`;
+  if (work.every(s => s.weightKg != null)) return `${work.map(s => `${fmtWeight(s.weightKg!, unit)} × ${reps(s)}`).join(", ")} ${unit}`;
+  return work.map(s => (s.weightKg == null ? `${reps(s)} reps` : `${fmtWeight(s.weightKg, unit)} ${unit} × ${reps(s)}`)).join(", ");
 }

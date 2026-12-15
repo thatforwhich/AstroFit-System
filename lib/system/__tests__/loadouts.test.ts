@@ -142,6 +142,8 @@ describe("units: stored in kg, shown in the user's unit", () => {
     expect(describeSets([set(null, 15), set(null, 15)], "kg")).toBe("2 × 15");
     expect(describeSets([set(null, 15), set(null, 12)], "kg")).toBe("15, 12 reps");
     expect(describeSets([set(60, null)], "kg")).toBe("1 × – at 60 kg");
+    // Only some sets weighted: each weighted set carries the unit, so reps never read as weight.
+    expect(describeSets([set(60, 8), set(null, 10)], "kg")).toBe("60 kg × 8, 10 reps");
     expect(describeSets(null, "kg")).toBe("");
   });
 });
@@ -205,6 +207,14 @@ describe("the save prompt's comparison (SPEC §14)", () => {
     ], "kg"); // OHP skipped
     expect(m.map(x => [x.index, x.exerciseId, x.differs])).toEqual([[0, BENCH, false], [2, BENCH, true]]);
     expect(m[1].today).toEqual([set(52.5, 12)]);
+  });
+
+  it("pairs with a later block of the exercise when an earlier one has only warm-ups", () => {
+    const m = matchWorkout([lift(BENCH, [set(60, 8)])], [
+      { exerciseId: BENCH, sets: [set(40, 10, "warmup")] },
+      { exerciseId: BENCH, sets: [set(62.5, 8)] },
+    ], "kg");
+    expect(m.map(x => [x.exerciseId, x.differs, x.today])).toEqual([[BENCH, true, [set(62.5, 8)]]]);
   });
 
   it("leaves out an exercise with only warm-ups done, and caps today's sets at the limit", () => {

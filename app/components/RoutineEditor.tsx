@@ -73,7 +73,7 @@ export default function RoutineEditor({ blocks, onChange }: { blocks: RoutineBlo
                 </div>
                 {b.kind === "lift" ? (
                   <div className="rb-fields">
-                    {timed && <label>Sets <input inputMode="numeric" value={b.setsCount} onChange={e => set(i, { setsCount: Number(e.target.value.replace(/\D/g, "")) || 1 })} /></label>}
+                    {timed && <label>Sets <input inputMode="numeric" defaultValue={b.setsCount} onBlur={e => set(i, { setsCount: Math.max(1, Number(e.target.value.replace(/\D/g, "")) || 1) })} /></label>}
                     {!timed && <label>Rep range <input inputMode="numeric" aria-label="Rep range bottom" value={b.repMin ?? ""} onChange={e => set(i, { repMin: parseNum(e.target.value) })} />–<input inputMode="numeric" aria-label="Rep range top" value={b.repMax ?? ""} onChange={e => set(i, { repMax: parseNum(e.target.value) })} /></label>}
                     <label>Rest <input inputMode="numeric" placeholder="auto" defaultValue={b.restS != null ? fmtDuration(b.restS) : ""} onBlur={e => set(i, { restS: e.target.value ? parseDuration(e.target.value) : null })} /></label>
                   </div>
