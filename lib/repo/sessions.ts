@@ -5,6 +5,8 @@ import { suggest } from "../progression";
 import { e1rm } from "../units";
 import { getActivity, getExerciseRow, getPrefs, setPrefs, toExerciseDTO, type ExerciseRow } from "./exercises";
 import { exerciseDisplayName } from "../exerciseSeed";
+import { cleanLoadoutSets, seedPlan, type LoadoutSet } from "../system/loadouts";
+import { readLoadoutSets } from "../system/store";
 import type {
   BlockDTO, CardioDTO, PrevSet, RecordHit, RoutineBlockDTO, SessionDTO, SessionSummary, SetDTO, SetKind,
 } from "../types";
@@ -190,36 +192,28 @@ function nextPosition(sessionId: number) {
   return ((db.prepare("SELECT MAX(position) p FROM blocks WHERE session_id = ?").get(sessionId) as { p: number | null }).p ?? -1) + 1;
 }
 
-/** Build the starting sets for an exercise: copy last time's sets, apply progression, or use routine targets. */
+/**
+ * Build the starting sets for an exercise: a loadout's own numbers when it has them (SPEC §14),
+ * otherwise last time's sets with progression applied, or the routine's targets (`seedPlan`).
+ */
 function seedSets(user: UserRow, blockId: number, exerciseId: number, sessionId: number,
-  o: { count?: number | null; repMin?: number | null; repMax?: number | null; targetWeightKg?: number | null }) {
-  const prev = previousSets(user.id, exerciseId, sessionId);
-  const sug = suggest(user.id, exerciseId, { repMin: o.repMin, repMax: o.repMax, excludeSessionId: sessionId, unit: user.weight_unit });
+  o: { count?: number | null; repMin?: number | null; repMax?: number | null; targetWeightKg?: number | null; loadout?: LoadoutSet[] | null }) {
+  const own = o.loadout?.length ? o.loadout : null;
+  const plan = seedPlan({
+    loadout: own,
+    previous: own ? [] : previousSets(user.id, exerciseId, sessionId),
+    suggestion: own ? null : suggest(user.id, exerciseId, { repMin: o.repMin, repMax: o.repMax, excludeSessionId: sessionId, unit: user.weight_unit }),
+    count: o.count, repMin: o.repMin, targetWeightKg: o.targetWeightKg,
+  });
   const ins = db.prepare("INSERT INTO sets (block_id, position, kind, weight_kg, reps, duration_s) VALUES (?, ?, ?, ?, ?, ?)");
-
-  let plan: { kind: SetKind; w: number | null; r: number | null; d: number | null }[];
-  if (prev.length) {
-    plan = prev.map(p => ({ kind: p.kind, w: p.weightKg, r: p.reps, d: p.durationS }));
-    if (o.count && o.count > plan.filter(p => p.kind !== "warmup").length) {
-      const last = plan[plan.length - 1];
-      while (plan.filter(p => p.kind !== "warmup").length < o.count) plan.push({ ...last, kind: "normal" });
-    }
-    if (sug?.status === "increase") {
-      plan = plan.map(p => p.kind === "normal" || p.kind === "failure"
-        ? (Math.abs((p.w ?? 0) - sug.lastWeightKg) < 0.01 ? { ...p, w: sug.nextWeightKg, r: sug.repMin } : p)
-        : p);
-    }
-  } else {
-    const n = o.count ?? 3;
-    plan = Array.from({ length: n }, () => ({ kind: "normal" as SetKind, w: o.targetWeightKg ?? null, r: o.repMin ?? null, d: null }));
-  }
-  plan.forEach((p, i) => ins.run(blockId, i, p.kind, p.w, p.r, p.d));
+  plan.forEach((p, i) => ins.run(blockId, i, p.kind, p.weightKg, p.reps, p.durationS));
 }
 
+/** `loadout`: a loadout block's own numbers, which the new sets copy exactly (not for timed exercises). */
 export function addLiftBlock(user: UserRow, sessionId: number, exerciseId: number,
-  o: { setsCount?: number | null; repMin?: number | null; repMax?: number | null; restS?: number | null; targetWeightKg?: number | null; superset?: number | null; notes?: string | null } = {}) {
+  o: { setsCount?: number | null; repMin?: number | null; repMax?: number | null; restS?: number | null; targetWeightKg?: number | null; superset?: number | null; notes?: string | null; loadout?: LoadoutSet[] | null } = {}) {
   ownSession(user.id, sessionId);
-  getExerciseRow(user.id, exerciseId);
+  const ex = getExerciseRow(user.id, exerciseId);
   if (o.repMin == null && o.repMax == null) {
     // keep the rep range you used last time
     const last = db.prepare(`SELECT b.rep_min, b.rep_max FROM blocks b JOIN sessions se ON se.id = b.session_id
@@ -231,7 +225,10 @@ export function addLiftBlock(user: UserRow, sessionId: number, exerciseId: numbe
     VALUES (?, 'lift', ?, ?, ?, ?, ?, ?, ?)`).run(sessionId, nextPosition(sessionId), o.superset ?? null, exerciseId,
     o.repMin ?? null, o.repMax ?? null, o.restS ?? null, o.notes ?? null);
   const blockId = Number(info.lastInsertRowid);
-  seedSets(user, blockId, exerciseId, sessionId, { count: o.setsCount, repMin: o.repMin, repMax: o.repMax, targetWeightKg: o.targetWeightKg });
+  seedSets(user, blockId, exerciseId, sessionId, {
+    count: o.setsCount, repMin: o.repMin, repMax: o.repMax, targetWeightKg: o.targetWeightKg,
+    loadout: ex.log_type === "time" ? null : o.loadout,
+  });
   return blockId;
 }
 
@@ -246,22 +243,23 @@ export function addCardioBlock(user: UserRow, sessionId: number, activityTypeId:
   return blockId;
 }
 
-/** Start a session pre-filled from a routine. */
+/** Start a session pre-filled from a routine: its own numbers where it has them (SPEC §14), else last time. */
 export function startFromRoutine(user: UserRow, routineId: number) {
   const r = db.prepare("SELECT * FROM routines WHERE id = ? AND user_id = ?").get(routineId, user.id) as { id: number; name: string } | undefined;
   if (!r) throw notFound("Loadout not found");
   const blocks = db.prepare("SELECT * FROM routine_blocks WHERE routine_id = ? ORDER BY position, id").all(routineId) as {
-    kind: string; superset: number | null; exercise_id: number | null; activity_type_id: number | null; sets_count: number;
+    id: number; kind: string; superset: number | null; exercise_id: number | null; activity_type_id: number | null; sets_count: number;
     rep_min: number | null; rep_max: number | null; target_weight_kg: number | null; rest_s: number | null;
     target_duration_s: number | null; target_distance_m: number | null; notes: string | null;
   }[];
+  const own = readLoadoutSets(db, blocks.map(b => b.id));
   return db.transaction(() => {
     const sid = createSession(user, { name: r.name, routineId });
     for (const b of blocks) {
       if (b.kind === "lift" && b.exercise_id) {
         addLiftBlock(user, sid, b.exercise_id, {
           setsCount: b.sets_count, repMin: b.rep_min, repMax: b.rep_max, restS: b.rest_s,
-          targetWeightKg: b.target_weight_kg, superset: b.superset, notes: b.notes,
+          targetWeightKg: b.target_weight_kg, superset: b.superset, notes: b.notes, loadout: own.get(b.id),
         });
       } else if (b.kind === "cardio" && b.activity_type_id) {
         addCardioBlock(user, sid, b.activity_type_id, { durationS: b.target_duration_s, distanceM: b.target_distance_m, notes: b.notes });
@@ -278,9 +276,11 @@ export function startFromBlocks(user: UserRow, name: string, blocks: RoutineBloc
     const sid = createSession(user, { name });
     for (const b of blocks) {
       if (b.kind === "lift" && b.exerciseId) {
+        const own = cleanLoadoutSets(b.sets);
+        if (!own.ok) throw bad(own.error);
         addLiftBlock(user, sid, Number(b.exerciseId), {
           setsCount: b.setsCount, repMin: b.repMin, repMax: b.repMax, restS: b.restS,
-          targetWeightKg: b.targetWeightKg, superset: b.superset, notes: b.notes,
+          targetWeightKg: b.targetWeightKg, superset: b.superset, notes: b.notes, loadout: own.sets,
         });
       } else if (b.kind === "cardio" && b.activityTypeId) {
         addCardioBlock(user, sid, Number(b.activityTypeId), { durationS: b.targetDurationS, distanceM: b.targetDistanceM, notes: b.notes });

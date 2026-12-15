@@ -9,9 +9,10 @@
 import type Database from "better-sqlite3";
 import { DAILY_PARTS, WEEKLY_TARGET, type DailyPart } from "./rules";
 import type { DailyMapping, EngineResult, Pause, SystemConfig } from "./engine";
+import type { LoadoutSet } from "./loadouts";
 
 /** Bump when the shape of the `system_*` tables changes, and add a step to `STEPS`. */
-export const SYSTEM_SCHEMA_VERSION = 1;
+export const SYSTEM_SCHEMA_VERSION = 2;
 export const SCHEMA_SETTING = "system_schema_version";
 
 const STEPS: string[] = [
@@ -38,6 +39,16 @@ const STEPS: string[] = [
      event_key TEXT NOT NULL,
      seen_at   TEXT NOT NULL,
      PRIMARY KEY (user_id, event_key)
+   );`,
+  // 2 (R5): a loadout's own numbers, one row per set of a routine block. The block belongs to the
+  // user's routine, so deleting the block, its routine or the user removes them.
+  `CREATE TABLE IF NOT EXISTS system_loadout_sets (
+     routine_block_id INTEGER NOT NULL REFERENCES routine_blocks(id) ON DELETE CASCADE,
+     position         INTEGER NOT NULL,
+     kind             TEXT    NOT NULL DEFAULT 'normal' CHECK (kind IN ('normal','warmup','drop','failure')),
+     weight_kg        REAL,
+     reps             INTEGER,
+     PRIMARY KEY (routine_block_id, position)
    );`,
 ];
 
@@ -158,4 +169,36 @@ export function seenKeys(database: Database.Database, userId: number): Set<strin
 export function markSeen(database: Database.Database, userId: number, keys: string[], now: string) {
   const ins = database.prepare("INSERT OR IGNORE INTO system_seen (user_id, event_key, seen_at) VALUES (?, ?, ?)");
   database.transaction(() => { for (const k of keys) ins.run(userId, String(k).slice(0, 200), now); })();
+}
+
+// ── Loadout numbers (R5) ────────────────────────────────────────────────────
+// Rows are keyed by routine block, so these helpers don't check who owns a block: callers pass
+// blocks they already read through a user-scoped query (lib/repo/routines.ts, startFromRoutine).
+// They make sure the table exists, because they run on upstream's request paths.
+
+/** A loadout's own numbers by routine block id (SPEC §14). Blocks without numbers are left out. */
+export function readLoadoutSets(database: Database.Database, blockIds: readonly number[]): Map<number, LoadoutSet[]> {
+  const out = new Map<number, LoadoutSet[]>();
+  if (!blockIds.length) return out;
+  ensureSystemTables(database);
+  const rows = database.prepare(
+    `SELECT routine_block_id, kind, weight_kg, reps FROM system_loadout_sets
+     WHERE routine_block_id IN (SELECT value FROM json_each(?)) ORDER BY routine_block_id, position`,
+  ).all(JSON.stringify(blockIds)) as { routine_block_id: number; kind: LoadoutSet["kind"]; weight_kg: number | null; reps: number | null }[];
+  for (const r of rows) {
+    const list = out.get(r.routine_block_id) ?? [];
+    list.push({ kind: r.kind, weightKg: r.weight_kg, reps: r.reps });
+    out.set(r.routine_block_id, list);
+  }
+  return out;
+}
+
+/** Replaces one routine block's numbers; an empty list removes them. Callers check the list (`cleanLoadoutSets`). */
+export function writeLoadoutSets(database: Database.Database, blockId: number, sets: readonly LoadoutSet[]) {
+  ensureSystemTables(database);
+  const ins = database.prepare("INSERT INTO system_loadout_sets (routine_block_id, position, kind, weight_kg, reps) VALUES (?, ?, ?, ?, ?)");
+  database.transaction(() => {
+    database.prepare("DELETE FROM system_loadout_sets WHERE routine_block_id = ?").run(blockId);
+    sets.forEach((s, i) => ins.run(blockId, i, s.kind, s.weightKg, s.reps));
+  })();
 }

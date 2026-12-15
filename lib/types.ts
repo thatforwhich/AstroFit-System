@@ -114,6 +114,9 @@ export type SessionSummary = {
 /** value is a number in stored units: kg for weight, meters for distance, seconds for duration, seconds per meter for pace. */
 export type RecordHit = { exercise: string; label: string; value: string; kind?: "weight" | "distance" | "duration" | "pace" };
 
+/** One set of a loadout's own numbers (SPEC §14). Weight in kg; null where the loadout leaves it open. */
+export type LoadoutSetDTO = { kind: SetKind; weightKg: number | null; reps: number | null };
+
 export type RoutineBlockDTO = {
   id?: number;
   kind: "lift" | "cardio";
@@ -130,6 +133,19 @@ export type RoutineBlockDTO = {
   targetDurationS: number | null;
   targetDistanceM: number | null;
   notes: string | null;
+  /**
+   * Lift blocks: the loadout's own numbers, one entry per set, warm-ups included (`system_loadout_sets`).
+   * Absent or null: the workout fills from last time plus progression.
+   */
+  sets?: LoadoutSetDTO[] | null;
+};
+
+/** The finish screen's question (SPEC §14): today's numbers differ from the loadout the workout came from. */
+export type LoadoutPromptDTO = {
+  routineId: number;
+  name: string;
+  /** The loadout's exercises whose numbers would change, with the loadout's numbers (null: none yet) and today's. */
+  changes: { exercise: string; before: LoadoutSetDTO[] | null; today: LoadoutSetDTO[] }[];
 };
 
 export type RoutineDTO = {

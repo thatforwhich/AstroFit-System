@@ -9,12 +9,16 @@ import ExercisePicker from "@/app/components/ExercisePicker";
 import RestTimerBar, { useRestTimer } from "@/app/components/RestTimer";
 import LiftCard from "@/app/components/session/LiftCard";
 import CardioCard from "@/app/components/session/CardioCard";
+import LoadoutPrompt from "@/app/components/session/LoadoutPrompt";
 import ActivityPicker from "@/app/components/ActivityPicker";
 import { useMe } from "@/app/components/MeContext";
 import { api, useApi } from "@/lib/client";
 import { useScreenWakeLock } from "@/lib/wakeLock";
 import { fmtDistance, fmtDuration, fmtPace, fmtWeight, kgTo, M_PER_MI, type DistanceUnit, type WeightUnit } from "@/lib/units";
-import type { BlockDTO, CardioDTO, LiftBlockDTO, RecordHit, SessionDTO, SessionSummary, SetDTO } from "@/lib/types";
+import type { BlockDTO, CardioDTO, LiftBlockDTO, LoadoutPromptDTO, RecordHit, SessionDTO, SessionSummary, SetDTO } from "@/lib/types";
+
+/** What finishing returns: the summary, new records, and the loadout question when there is one (SPEC §14). */
+type Finished = { summary: SessionSummary; records: RecordHit[]; loadout?: LoadoutPromptDTO | null };
 
 function elapsedOf(s: SessionDTO) {
   const end = s.endedAt ? Date.parse(s.endedAt) : Date.now();
@@ -41,7 +45,7 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
   const [cardioPick, setCardioPick] = useState(false);
   const [menu, setMenu] = useState(false);
   const [rename, setRename] = useState(false);
-  const [summary, setSummary] = useState<{ summary: SessionSummary; records: RecordHit[] } | null>(null);
+  const [summary, setSummary] = useState<Finished | null>(null);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -111,7 +115,7 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
       // blur any focused input first so its value is saved
       (document.activeElement as HTMLElement | null)?.blur();
       await new Promise(r => setTimeout(r, 150));
-      const res = await api<{ summary: SessionSummary; records: RecordHit[] }>(`/api/sessions/${id}`, { method: "PATCH", body: { action: "finish" } });
+      const res = await api<Finished>(`/api/sessions/${id}`, { method: "PATCH", body: { action: "finish" } });
       setSummary(res);
     } catch (e) { setErr((e as Error).message); }
     finally { setBusy(false); }
@@ -205,7 +209,7 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
         { label: finished ? "Delete workout" : "Discard workout", danger: true, onClick: discard },
       ]} />}
       {rename && <MetaModal s={s} onClose={() => setRename(false)} onSave={async b => { await patch(b); setRename(false); }} />}
-      {summary && <SummaryModal data={summary} onClose={() => router.replace("/")} />}
+      {summary && <SummaryModal sessionId={s.id} data={summary} onClose={() => router.replace("/")} />}
     </div>
   );
 }
@@ -242,7 +246,7 @@ function recordValue(r: RecordHit, wu: WeightUnit, du: DistanceUnit) {
   return `${fmtWeight(v, wu)} ${wu}`;
 }
 
-function SummaryModal({ data, onClose }: { data: { summary: SessionSummary; records: RecordHit[] }; onClose: () => void }) {
+function SummaryModal({ sessionId, data, onClose }: { sessionId: number; data: Finished; onClose: () => void }) {
   const { me } = useMe();
   const s = data.summary;
   return (
@@ -255,6 +259,7 @@ function SummaryModal({ data, onClose }: { data: { summary: SessionSummary; reco
         {s.hasCardio && <div><div className="stat-card-label">Cardio</div><div className="stat-card-value sm">{fmtDuration(s.cardioS, { long: true })}</div></div>}
         {s.cardioM > 0 && <div><div className="stat-card-label">Distance</div><div className="stat-card-value sm">{fmtDistance(s.cardioM, me.distanceUnit)} <small>{me.distanceUnit}</small></div></div>}
       </div>
+      {data.loadout && <LoadoutPrompt sessionId={sessionId} prompt={data.loadout} workoutName={s.name} />}
       {data.records.length > 0 && (
         <>
           <div className="section-label" style={{ marginTop: 18 }}>New records</div>
