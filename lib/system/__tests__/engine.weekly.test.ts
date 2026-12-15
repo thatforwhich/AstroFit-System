@@ -36,6 +36,16 @@ describe("ISO weeks and the wildcard rotation", () => {
     // Every week has a target, so Full attendance is always available (v1 needed planned sessions).
     expect(quest(r, "attendance")).toMatchObject({ available: true, clearedOn: null });
   });
+
+  it("counts this week's cleared dailies and weigh-in days so far, from the start date (R3: quest progress)", () => {
+    // Start Wednesday Dec 9; dailies Mon–Fri and weigh-ins Tue, Thu and Fri (Mon and Tue are before the start).
+    const s = snap(daily("2026-12-07", 5), ["2026-12-08", "2026-12-10", "2026-12-11"]);
+    const r = runEngine(s, cfg({ startDate: "2026-12-09" }), "2026-12-11");
+    expect(r.week).toMatchObject({ week: "2026-12-07", dailies: 3, weighIns: 2 });
+    // Today counts once it's cleared; nothing after today does.
+    expect(runEngine(s, cfg({ startDate: "2026-12-09" }), "2026-12-10").week).toMatchObject({ dailies: 2, weighIns: 1 });
+    expect(runEngine(snap([], []), cfg({ startDate: "2026-12-09" }), "2026-12-13").week).toMatchObject({ dailies: 0, weighIns: 0 });
+  });
 });
 
 describe("weekly: Full attendance (300)", () => {
@@ -286,6 +296,17 @@ describe("weekly: Clean sweep (+200)", () => {
       "weekly:2026-12-14:know_your_body@2026-12-16:150",
       "weekly:2026-12-14:seven_for_seven@2026-12-20:300",
       "weekly:2026-12-14:clean_sweep@2026-12-20:200",
+    ]);
+  });
+
+  it("log lines name the quests as the screens do (R3)", () => {
+    const reasons = week51(["2026-12-14", "2026-12-15", "2026-12-16"]).ledger.filter(e => e.kind === "weekly_cleared").map(e => e.reason);
+    expect(reasons).toEqual([
+      "Weekly quest cleared: Full attendance",
+      "Weekly quest cleared: Wildcard (one extra workout)",
+      "Weekly quest cleared: Know your body",
+      "Weekly quest cleared: Seven for seven",
+      "Weekly quest cleared: Clean sweep",
     ]);
   });
 

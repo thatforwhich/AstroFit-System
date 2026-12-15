@@ -8,8 +8,7 @@ export type BarItem = { key: TabKey; label: string; icon: string; href?: string 
 
 export const BAR: BarItem[] = [
   { key: "home", label: "Home", icon: "home", href: "/system" },
-  // Interim until the Quests screen exists (R3): the quest windows on the System page.
-  { key: "quests", label: "Quests", icon: "scroll", href: "/system#quests" },
+  { key: "quests", label: "Quests", icon: "scroll", href: "/quests" },
   { key: "train", label: "Train", icon: "dumbbell" },
   { key: "progress", label: "Progress", icon: "progress", href: "/progress" },
   { key: "more", label: "More", icon: "menu" },
@@ -37,7 +36,7 @@ export function moreItems(isAdmin: boolean): MoreItem[] {
   return MORE.filter(i => !i.adminOnly || isAdmin);
 }
 
-/** "/system#quests?x" → { path: "/system", hash: "#quests" }. Query strings are ignored. */
+/** "/system#daily?x" → { path: "/system", hash: "#daily" }. Query strings are ignored. */
 export function splitHref(href: string): { path: string; hash: string } {
   const i = href.indexOf("#");
   const path = (i < 0 ? href : href.slice(0, i)).split("?")[0] || "/";
@@ -58,9 +57,9 @@ export function isActive(path: string, href: string): boolean {
 }
 
 /**
- * The one bar tab to light for `path` (pathname plus optional #hash). A hash entry wins over a
- * plain one on the same page (Quests over Home on /system#quests), and pages reached from the
- * More sheet light More.
+ * The one bar tab to light for `path` (pathname plus optional #hash). A hash entry would win over
+ * a plain one on the same page (none today: Quests has its own page since R3), and pages reached
+ * from the More sheet light More.
  */
 export function activeTab(path: string): TabKey | null {
   const links = BAR.filter(i => i.href);

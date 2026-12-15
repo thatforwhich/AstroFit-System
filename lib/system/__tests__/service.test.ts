@@ -1,6 +1,7 @@
 // M4: storage, cache, config, popups and quick log against a scratch SQLite file built with
 // upstream's own migrations. Synthetic rows only; DATABASE_PATH points at a temp file.
 // R2: the weekly target in config, today's workout and the weekly shortfall in the view.
+import { createHash } from "crypto";
 import fs from "fs";
 import os from "os";
 import path from "path";
@@ -22,7 +23,8 @@ import { backupConfig } from "../../backup";
 import { makeBackup, restore } from "../../backupCore";
 import type { LedgerEntry } from "../engine";
 import { RULES, RULES_VERSION } from "../rules";
-import { compute, markPopupsSeen, popupsView, quickLogDaily, systemView, updateConfig, DAILY_SESSION_NAME } from "../service";
+import { compute, historyStamp, markPopupsSeen, OUTPUT_VERSION, POPUP_KINDS, popupsView, quickLogDaily, systemView, updateConfig, DAILY_SESSION_NAME } from "../service";
+import { scrollsFor } from "../scrolls";
 import { cleanOverrides, ensureSystemTables, getConfig, readCache, saveConfig, SCHEMA_SETTING, SYSTEM_SCHEMA_VERSION, writeCache } from "../store";
 import { addDays, localDay } from "../../tz";
 
@@ -174,6 +176,19 @@ describe("recompute and cache (SPEC §15)", () => {
     expect(compute(1, new Date(Date.parse(now) + 86_400_000).toISOString())!.cached).toBe(false);
   });
 
+  it("recomputes a cache written before OUTPUT_VERSION (R3 renamed ranks in the ledger), keeping RULES_VERSION", () => {
+    updateConfig(1, { enabled: true });
+    const c = compute(1)!;
+    expect(OUTPUT_VERSION).toBeGreaterThanOrEqual(1);
+    expect(RULES_VERSION).toBe(5);
+    // The stamp as it was before R3: no output version in it.
+    const before = createHash("sha1").update(JSON.stringify(c.snapshot)).update(JSON.stringify({ ...c.config, updatedAt: undefined })).update(`|${c.today}`).digest("hex");
+    expect(historyStamp(c.snapshot, c.config, c.today)).not.toBe(before);
+    writeCache(db, 1, before, c.result, nowIso());
+    expect(compute(1)!.cached).toBe(false);
+    expect(compute(1)!.cached).toBe(true);
+  });
+
   it("serves a ledger page newest first", () => {
     const t = today();
     updateConfig(1, { enabled: true, startDate: addDays(t, -3) });
@@ -287,6 +302,46 @@ describe("workout and week in the view (SPEC §4, §5)", () => {
   });
 });
 
+describe("Home and Quests data (R3)", () => {
+  it("serves the bodyweight card: the latest weigh-in and the 7-day average in kg, in the System's zone", () => {
+    const now = "2026-12-16T23:30:00Z"; // already Thursday Dec 17 in Athens
+    updateConfig(1, { enabled: true, tz: "Europe/Athens", startDate: "2026-12-01" }, now);
+    let v = systemView(1, { now });
+    expect(v.configured && v.bodyweight).toEqual({ latest: null, avg7: null, count7: 0 });
+    const weigh = (date: string, kg: number | null) =>
+      db.prepare("INSERT INTO body_entries (user_id, date, weight_kg, measurements) VALUES (1, ?, ?, '{}')").run(date, kg);
+    weigh("2026-12-09", 78.0); // outside the 7 days ending Dec 17
+    weigh("2026-12-11", 77.9);
+    weigh("2026-12-14", 78.2);
+    weigh("2026-12-15", null); // a measurement-only entry: no weight
+    weigh("2026-12-16", 78.4);
+    weigh("2026-12-17", 78.6);
+    db.prepare("INSERT INTO body_entries (user_id, date, weight_kg, measurements) VALUES (2, '2026-12-17', 99, '{}')").run(); // another user's
+    v = systemView(1, { now });
+    if (!v.configured) throw new Error();
+    expect(v.bodyweight.latest).toEqual({ date: "2026-12-17", weightKg: 78.6 });
+    expect(v.bodyweight.count7).toBe(4);
+    expect(v.bodyweight.avg7).toBeCloseTo((77.9 + 78.2 + 78.4 + 78.6) / 4, 10);
+  });
+
+  it("counts this week's cleared dailies and weigh-in days for the weekly quests", () => {
+    const now = "2026-12-17T18:00:00Z"; // Thursday
+    updateConfig(1, { enabled: true, startDate: "2026-12-14" }, now);
+    for (const d of ["2026-12-14", "2026-12-15", "2026-12-17"]) logged(`${d}T08:00:00.000Z`, E_DAILY);
+    for (const d of ["2026-12-14", "2026-12-16"]) db.prepare("INSERT INTO body_entries (user_id, date, weight_kg, measurements) VALUES (1, ?, 80, '{}')").run(d);
+    const v = systemView(1, { now });
+    expect(v.configured && v.week).toMatchObject({ week: "2026-12-14", dailies: 3, weighIns: 2 });
+  });
+
+  it("every kind that pops up has a scroll of its own (lib/system/scrolls.ts)", () => {
+    const ctx = { today: "2026-12-15", level: 5, xpToNext: 100 };
+    for (const kind of POPUP_KINDS) {
+      const [s] = scrollsFor([{ key: kind, day: "2026-12-14", kind, xp: 0, reason: "", level: 5, rank: "D" }], ctx);
+      expect(s.headline, kind).not.toBe("Notice");
+    }
+  });
+});
+
 describe("weekly shortfall popup (SPEC §6.2)", () => {
   it("pops up once after a short week", () => {
     // Start Tuesday Dec 1 (that week is exempt). Dailies every day, so there is XP to lose and no
@@ -330,6 +385,20 @@ describe("popups (system_seen)", () => {
     markPopupsSeen(1, { all: true });
     v = systemView(1);
     expect(v.configured && v.popups).toEqual([]);
+  });
+
+  it("the app-wide popups come with what their scrolls say: today, the level and XP to the next (R3)", () => {
+    const t = today();
+    updateConfig(1, { enabled: true, startDate: addDays(t, -2) });
+    logged(`${addDays(t, -2)}T12:00:00.000Z`, E_DAILY);
+    logged(`${addDays(t, -1)}T12:00:00.000Z`, E_DAILY); // 200 XP: level 2
+    const p = popupsView(1);
+    const v = systemView(1);
+    if (!v.configured) throw new Error();
+    expect(p.popups.map(e => e.kind)).toEqual(["level_up"]);
+    expect(p.context).toEqual({ today: v.today, level: v.state.level, xpToNext: v.state.xpToNext });
+    updateConfig(1, { enabled: false });
+    expect(popupsView(1)).toEqual({ popups: [], unseenCount: 0, context: null });
   });
 });
 

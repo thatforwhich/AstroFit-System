@@ -6,6 +6,15 @@ export const RULES_VERSION = 5;
 export type Rank = "E" | "D" | "C" | "B" | "A" | "S";
 export const RANKS: readonly Rank[] = ["E", "D", "C", "B", "A", "S"];
 
+/**
+ * SPEC §8, §13: the name each rank shows on screen, in its colour. The letters stay in code and
+ * rules; the screen never shows them. Words, not numbers: changing one doesn't need a version bump.
+ */
+export const RANK_NAMES: Readonly<Record<Rank, string>> = { E: "Ash", D: "Iron", C: "Steel", B: "Silver", A: "Gold", S: "Obsidian" };
+
+/** The on-screen name of a rank: "D" → "Iron". */
+export const rankName = (r: Rank): string => RANK_NAMES[r];
+
 /** The four parts of the daily quest. Plank is timed (seconds), the rest are reps. */
 export type DailyPart = "pushup" | "situp" | "squat" | "plank";
 export const DAILY_PARTS: readonly DailyPart[] = ["pushup", "situp", "squat", "plank"];

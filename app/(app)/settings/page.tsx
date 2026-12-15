@@ -11,6 +11,7 @@ import { api } from "@/lib/client";
 import { MUTE_EVENT, isMuted, setMuted } from "@/lib/sound";
 import { fmtDuration } from "@/lib/units";
 import { setKeepScreenOn, useKeepScreenOn } from "@/lib/wakeLock";
+import SystemSettings from "./SystemSettings";
 
 function subscribeMuted(onChange: () => void) {
   window.addEventListener(MUTE_EVENT, onChange);
@@ -55,6 +56,8 @@ export default function SettingsPage() {
   return (
     <div className="page page-narrow">
       <div className="dash-header"><div><h1 className="dash-title">Settings</h1><p className="dash-subtitle">Signed in as {me.username}</p></div></div>
+
+      <SystemSettings />
 
       <div className="card section">
         <div className="card-title" style={{ marginBottom: 6 }}>Units</div>

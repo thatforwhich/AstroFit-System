@@ -3,7 +3,7 @@
 // rank's trial is cleared.
 
 import { addDays, mondayOf } from "../tz";
-import { RANKS, STAT_NAMES, type Pattern, type Rank, type Rules } from "./rules";
+import { RANKS, STAT_NAMES, rankName, type Pattern, type Rank, type Rules } from "./rules";
 import { patternBests } from "./stats";
 import type { Stats } from "./stats";
 import type { SnapshotSession } from "./snapshot";
@@ -96,7 +96,7 @@ export function trialText(rank: TrialRank, rules: Rules): string {
   switch (rank) {
     case "D": return `Hold a ${t.D.streakDays}-day daily-quest streak`;
     case "C": return `${t.C.attendanceWeeks} weeks in a row hitting your weekly target`;
-    case "B": return `e1RM +${Math.round(t.B.e1rmGain * 100)}% on ${t.B.patterns} movement patterns since reaching rank C`;
+    case "B": return `e1RM +${Math.round(t.B.e1rmGain * 100)}% on ${t.B.patterns} movement patterns since reaching ${rankName("C")}`;
     case "A": return `Your weekly target in ${t.A.attendanceWeeks} of the last ${t.A.weeks} weeks, and stats totalling ${t.A.statsSum}+`;
     case "S": return `${t.S.noDecayDays} days without a decay tier, and every stat at ${t.S.minStat}+`;
   }

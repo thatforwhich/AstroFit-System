@@ -1,99 +1,102 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { api } from "@/lib/client";
 import { playSound } from "@/lib/sound";
+import { dayText } from "@/lib/system/display";
 import type { LedgerEntry } from "@/lib/system/engine";
+import { scrollsFor, type ScrollContext, type ScrollSpec } from "@/lib/system/scrolls";
+import { Medal, RankMark, Seal } from "./ui";
 
-// System windows for unseen events (level-up, rank-up, penalties). The System page shows them
-// itself; `AppSystemPopups` (mounted once in the app layout, M5) shows them on every other page.
+// The System speaks on scrolls (SPEC §13): dim parchment over a darkened world, a wax seal by kind,
+// the medallion or the rank shield above it and rays behind it for level-ups, rank-ups and trials.
+// Home and Quests show them themselves; `AppSystemPopups` (mounted once in the app layout, M5)
+// shows them on every other page. What each scroll says comes from lib/system/scrolls.ts.
 
-/** Headline for a popup window. Original wording only. */
-export function popupTitle(e: LedgerEntry) {
-  switch (e.kind) {
-    case "level_up": return "LEVEL UP";
-    case "rank_up": return "RANK ASCENSION";
-    case "rank_down": case "rank_decay": return "RANK LOST";
-    case "trial_cleared": return "TRIAL COMPLETE";
-    case "comeback": return "RETURN ACKNOWLEDGED";
-    case "decay_warning": return "WARNING";
-    case "daily_missed": return "PENALTY QUEST ISSUED";
-    case "penalty_failed": return "PENALTY APPLIED";
-    case "week_short": return "TARGET MISSED";
-    default: return "NOTICE";
-  }
-}
-
-export function popupBody(e: LedgerEntry) {
-  switch (e.kind) {
-    case "level_up": return `You have reached level ${e.level}. The System records your growth.`;
-    case "rank_up": return `Your rank is now ${e.rank}. New limits apply from tomorrow.`;
-    case "rank_down": case "rank_decay": return `${e.reason}. Return to your quests to recover it.`;
-    case "trial_cleared": return `The rank ${e.rank} trial is complete.`;
-    case "comeback": return `${e.reason}. Your discipline has been noted.`;
-    case "decay_warning": return `${e.reason}. Clear a quest to reset the count.`;
-    case "daily_missed": return "Yesterday's daily quest was left unfinished. Today's quest is heavier. Clear it or lose XP.";
-    case "penalty_failed": return `The penalty quest was not cleared. ${e.xp} XP. Your streak is broken.`;
-    case "week_short": return `Weekly target missed. ${e.xp} XP.`;
-    default: return e.reason;
-  }
-}
-
-export const isPenaltyKind = (k: string) => ["rank_down", "rank_decay", "decay_warning", "daily_missed", "penalty_failed", "week_short"].includes(k);
-
-/** Windows that come with the level-up sound (SPEC.md §13). */
-export const isFanfareKind = (k: string) => ["level_up", "rank_up", "trial_cleared"].includes(k);
-
-/** Shows `popups` one at a time; acknowledging the last marks them (and older unseen ones) seen. */
-export function SystemPopups({ popups, onDone }: { popups: LedgerEntry[]; onDone: () => void }) {
+/**
+ * Shows `scrolls` one at a time. Acknowledging the last marks every event they answer for (and any
+ * older unseen ones) seen, then calls `onDone`. Each scroll plays its sound once when it opens.
+ */
+export function SystemPopups({ scrolls, today, onDone }: { scrolls: ScrollSpec[]; today?: string; onDone: () => void }) {
   const [idx, setIdx] = useState(0);
-  const ids = popups.map(p => p.key).join("|");
+  const ids = scrolls.map(s => s.id).join("|");
   useEffect(() => setIdx(0), [ids]);
-  const popup = popups[idx];
-  const shown = popup ? `${popup.key}:${popup.kind}` : "";
+  const s = scrolls[idx];
   const played = useRef("");
+  const button = useRef<HTMLButtonElement>(null);
+  const titleId = useId();
+  const msgId = useId();
+
   useEffect(() => {
-    // Once per window, even when the list is fetched again while it is up.
-    if (!popup || played.current === shown) return;
-    played.current = shown;
-    if (isFanfareKind(popup.kind)) playSound("levelUp");
-  }, [shown]);
-  if (!popup) return null;
+    // Once per scroll, even when the list is fetched again while it is up.
+    if (!s || played.current === s.id) return;
+    played.current = s.id;
+    if (s.sound) playSound(s.sound);
+    button.current?.focus({ preventScroll: true });
+  }, [s]);
+
+  if (!s) return null;
 
   async function ack() {
-    if (idx + 1 < popups.length) return setIdx(idx + 1);
-    await api("/api/system/seen", { body: { keys: popups.map(p => p.key), all: true } }).catch(() => {});
+    if (idx + 1 < scrolls.length) return setIdx(idx + 1);
+    const keys = scrolls.flatMap(x => x.keys);
+    if (keys.length) await api("/api/system/seen", { body: { keys, all: true } }).catch(() => {});
     setIdx(0);
     onDone();
   }
 
+  const when = s.day && s.day !== today ? dayText(s.day) : null;
+  const count = scrolls.length > 1 ? `${idx + 1} of ${scrolls.length}` : null;
+
   return (
-    <div className="sys-popup-backdrop sys-popup-host">
-      {isFanfareKind(popup.kind) && <div className="sys-popup-rays" aria-hidden="true" />}
-      <div className={`sys-popup ${isPenaltyKind(popup.kind) ? "sys-popup-red" : ""}`} role="dialog" aria-modal="true">
-        <div className="sys-popup-tag">The System</div>
-        <div className="sys-popup-title">{popupTitle(popup)}</div>
-        <p>{popupBody(popup)}</p>
-        <div className="sys-popup-meta">{popup.day}{popups.length > 1 ? ` · ${idx + 1}/${popups.length}` : ""}</div>
-        <button className="sys-btn" onClick={ack}>Acknowledge</button>
+    <div className={`sys-popup-backdrop sys-popup-host${s.threat ? " is-red" : ""}`}>
+      {s.rays && <div key={`rays:${s.id}`} className={`sys-rays${s.rays === "arcane" ? " is-arcane" : ""}`} aria-hidden="true" />}
+      <div key={s.id} className="sys-popup-card" role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={msgId}>
+        {s.emblem && (
+          <div className="sys-popup-emblem">
+            {s.emblem.kind === "level" ? <Medal level={s.emblem.level} large flare /> : <RankMark rank={s.emblem.rank} large />}
+          </div>
+        )}
+        <div className="sys-scroll">
+          <div className="sys-scroll-rod" aria-hidden="true" />
+          <div className="sys-scroll-sheet">
+            <p className="sys-popup-tag">The System</p>
+            <h2 className="sys-popup-title" id={titleId}>{s.headline}</h2>
+            <p className="sys-popup-msg" id={msgId}>{s.message}</p>
+            {s.meta && <p className="sys-popup-meta">{s.meta}</p>}
+            <div className="sys-popup-seal"><Seal kind={s.seal} /></div>
+          </div>
+          <div className="sys-scroll-rod" aria-hidden="true" />
+        </div>
+        <div className="sys-popup-actions">
+          <button ref={button} type="button" className="sys-btn" onClick={ack}>Acknowledge</button>
+          {(when || count) && <span className="sys-popup-count">{[when, count].filter(Boolean).join(" · ")}</span>}
+        </div>
       </div>
     </div>
   );
 }
 
+/** Pages that show their own scrolls, and the live workout, which isn't interrupted. */
+export function showsOwnScrolls(path: string) {
+  return path === "/system" || path.startsWith("/system/") || path === "/quests" || path.startsWith("/quests/") || path.startsWith("/session/");
+}
+
 /**
- * The same windows anywhere in the app. Checks on navigation and when the app comes back to the
- * foreground. Stays out of the System page (it has its own) and of a live workout.
+ * The same scrolls anywhere in the app. Checks on navigation and when the app comes back to the
+ * foreground. Stays out of Home and Quests (they have their own) and of a live workout.
  */
 export function AppSystemPopups() {
   const path = usePathname();
-  const skip = path === "/system" || path.startsWith("/system/") || path.startsWith("/session/");
-  const [popups, setPopups] = useState<LedgerEntry[]>([]);
+  const skip = showsOwnScrolls(path);
+  const [state, setState] = useState<{ scrolls: ScrollSpec[]; today?: string }>({ scrolls: [] });
 
   const check = useCallback(() => {
-    if (skip) return setPopups([]);
-    api<{ popups: LedgerEntry[] }>("/api/system/popups").then(r => setPopups(r.popups)).catch(() => {});
+    if (skip) return setState({ scrolls: [] });
+    api<{ popups: LedgerEntry[]; context: ScrollContext | null }>("/api/system/popups")
+      .then(r => setState(r.context ? { scrolls: scrollsFor(r.popups, r.context), today: r.context.today } : { scrolls: [] }))
+      .catch(() => {});
   }, [skip]);
 
   useEffect(() => { check(); }, [check, path]);
@@ -103,6 +106,6 @@ export function AppSystemPopups() {
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, [check]);
 
-  if (skip || popups.length === 0) return null;
-  return <SystemPopups popups={popups} onDone={() => setPopups([])} />;
+  if (skip || state.scrolls.length === 0) return null;
+  return <SystemPopups scrolls={state.scrolls} today={state.today} onDone={() => setState({ scrolls: [] })} />;
 }

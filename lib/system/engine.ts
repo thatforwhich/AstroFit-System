@@ -11,7 +11,7 @@
 
 import { addDays, localDay, mondayOf, safeTz } from "../tz";
 import { finishedInOrder, liftHistory } from "./lifts";
-import { DAILY_PARTS, RANKS, RULES, levelForXp, streakBonusXp, xpForLevel, type DailyPart, type DailyTargets, type Rank, type Rules } from "./rules";
+import { DAILY_PARTS, RANKS, RULES, levelForXp, rankName, streakBonusXp, xpForLevel, type DailyPart, type DailyTargets, type Rank, type Rules } from "./rules";
 import type { Snapshot, SnapshotExercise } from "./snapshot";
 import { patternMap, statsCalculator, type Stats, type StatsProgress } from "./stats";
 import { attendanceByWeek, rankForLevel, trialMet, trialText, type TrialContext, type TrialRank } from "./trials";
@@ -399,7 +399,7 @@ export function runEngine(snapshot: Snapshot, config: SystemConfig, today: strin
 
         if (meetsOn(day, targets)) {
           progress.dailyCleared.add(day);
-          gain({ key: `daily:${day}`, day, kind: "daily_cleared", xp: rules.dailyClearXp, reason: `Daily quest cleared (rank ${startRank})` });
+          gain({ key: `daily:${day}`, day, kind: "daily_cleared", xp: rules.dailyClearXp, reason: `Daily quest cleared (${rankName(startRank)})` });
           // While today's penalty quest is open, the streak waits for it.
           if (!penaltyOpen) {
             if (streak === 0) streakStart = day;
@@ -408,7 +408,7 @@ export function runEngine(snapshot: Snapshot, config: SystemConfig, today: strin
             if (bonus > 0) gain({ key: `streak:${streakStart}:${streak}`, day, kind: "streak_bonus", xp: bonus, reason: `Daily streak: ${streak} days` });
           }
         } else if (over) {
-          ledger.push({ key: `daily:${day}`, day, kind: "daily_missed", xp: 0, reason: `Daily quest not cleared (rank ${startRank})` });
+          ledger.push({ key: `daily:${day}`, day, kind: "daily_missed", xp: 0, reason: `Daily quest not cleared (${rankName(startRank)})` });
           missed = day;
         }
 
@@ -450,7 +450,7 @@ export function runEngine(snapshot: Snapshot, config: SystemConfig, today: strin
           }
           if (inactive % rules.decay.tierDays === 0 && base - tiers > 0) {
             tiers++;
-            ledger.push({ key: `rank_decay:${day}`, day, kind: "rank_decay", xp: 0, rank: RANKS[base - tiers], reason: `${inactive} inactive days: rank decays to ${RANKS[base - tiers]}` });
+            ledger.push({ key: `rank_decay:${day}`, day, kind: "rank_decay", xp: 0, rank: RANKS[base - tiers], reason: `${inactive} inactive days: rank decays to ${rankName(RANKS[base - tiers])}` });
           }
         }
         if (tiers > 0) {
@@ -481,7 +481,7 @@ export function runEngine(snapshot: Snapshot, config: SystemConfig, today: strin
         if (level < rules.rankLevels[next] || !trialMet(next, ctx, rules)) break;
         trialsCleared++;
         trialDays.set(next, day);
-        ledger.push({ key: `trial:${next}`, day, kind: "trial_cleared", xp: 0, rank: next, reason: `Trial cleared: rank ${next}` });
+        ledger.push({ key: `trial:${next}`, day, kind: "trial_cleared", xp: 0, rank: next, reason: `Trial cleared: ${rankName(next)}` });
       }
 
       // SPEC §8: rank = lower of level rank and trial rank, minus decay tiers.
@@ -489,7 +489,7 @@ export function runEngine(snapshot: Snapshot, config: SystemConfig, today: strin
       const next = RANKS[Math.max(0, base - tiers)];
       if (next !== rank) {
         const up = rankIdx(next) > rankIdx(rank);
-        ledger.push({ key: `rank:${day}:${next}`, day, kind: up ? "rank_up" : "rank_down", xp: 0, rank: next, reason: up ? `Rank up: ${next}` : `Rank down: ${next}` });
+        ledger.push({ key: `rank:${day}:${next}`, day, kind: up ? "rank_up" : "rank_down", xp: 0, rank: next, reason: up ? `Rank up: ${rankName(next)}` : `Rank down: ${rankName(next)}` });
         rank = next;
         if (!reachedC && rankIdx(rank) >= rankIdx("C")) reachedC = day;
       }
