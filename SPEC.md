@@ -172,26 +172,27 @@ No badge may depend on a particular lift or a strength standard.
 ## 13. The look
 Dark fantasy, "arcane forge". All text and visuals are original.
 
-- **Light is earned.** Static UI is flat: no ambient animation, particles, decorative glow or gradients, scanlines or grids, and no corner brackets. Glow, colour and motion appear only on what you earned or what is live: a filled bar, a cleared quest, a ticked set, a level-up, the active workout and rest timer. Sparks burst briefly (under 1 s) from the thing you just earned. `prefers-reduced-motion` turns motion off.
+- **Light is earned, and loud.** The base (pages, lists, forms, plain cards) is flat: no ambient animation, particles, decorative glow or gradients, and nothing sci-fi (scanlines, grids, HUD brackets). What you earned (a full bar, a cleared quest, a ticked set, a record, a level-up: ember gold), what is live (the active workout, the rest timer, the lit tab: lit aqua) and the System's own pieces (its windows, the level medallion, the rank shield, the streak flame, the XP bar, primary buttons) get the full treatment: strong glow, forged-metal gradients, ornament and motion. Sparks burst briefly (under 1 s) from the thing you just earned. `prefers-reduced-motion` turns motion off.
+- **Fantasy ornament** marks the System. Its windows and announcements wear forged frames: an outer rule, an inner rule with engraved corner pieces, and a divider with a diamond under the title. Page titles sit over an engraved rule that starts with a diamond. Home in the bar is a keep. The Train button is a medallion in a gold rim. Level-up, rank-up and trial windows break out in rays of light.
 - **Palette** (tokens in `app/globals.css`):
 
 | Token | Use | Value |
 |---|---|---|
-| `--bg` | page (dark stone) | `#0d0b10` |
-| `--surface`, `--surface-2` | cards, sheets | `#16131b`, `#1d1924` |
-| `--border`, `--border-bright` | lines | `#2a2431`, `#3a3244` |
-| `--text`, `--text-muted`, `--text-subtle` | text (all ≥ 4.5:1 on `--surface`) | `#efe9f3`, `#b3abbf`, `#8d8599` |
-| `--arcane`, `--arcane-strong` | XP, levels, primary actions | `#a66cff`, `#7c3aed` |
-| `--live` | anything live (active workout, rest timer) | `#2fd5ea` |
+| `--bg` | page (dark stone, a breath of green-blue) | `#070b0d` |
+| `--surface`, `--surface-2` | cards, sheets | `#0d1417`, `#121b1f` |
+| `--border`, `--border-bright` | lines | `#1e2b31`, `#2b3c44` |
+| `--text`, `--text-muted`, `--text-subtle` | text (all ≥ 4.5:1 on `--surface`) | `#e7efee`, `#a2b3b4`, `#7d9194` |
+| `--arcane`, `--arcane-strong`, `--arcane-deep` | XP, levels, primary actions: verdigris on dark, a deep greenish blue for fills, and the dark end of forged fills | `#4cc6c0`, `#0a6870`, `#053a40` |
+| `--live` | anything live (active workout, rest timer, the lit tab): the arcane light, lit | `#5cf0e0` |
 | `--ember` | rewards: XP gains, records, cleared quests, level-ups | `#f2b544` |
 | `--spark` | spark particles | `#ff8a3d` |
 | `--blood` | penalties, warnings, destructive actions | `#ef5a5f` |
 | `--parchment`, `--parchment-edge`, `--ink` | scrolls | `#a48b63`, `#7a6547`, `#1f140b` |
 | `--rank-ash` … `--rank-obsidian` | rank names | Ash `#a39a8f`, Iron `#8f9aa6`, Steel `#8fb6cc`, Silver `#dfe3e8`, Gold `#e9b949`, Obsidian `#c9a4ff` |
 
-- **Type**, three tiers. Gothic (Grenze Gotisch) for drama only: scroll headlines (Level up, Rank up, Quest cleared, Penalty), rank names, the level number on Home. Carved serif (Cinzel) for page titles and section headings. The phone's own font (`system-ui`) for everything else: buttons, inputs, lists and every number you read mid-set, with tabular figures. JetBrains Mono is gone. Fonts load through `next/font/google`, as JetBrains Mono did, so no new package.
-- **The System speaks on scrolls.** System announcements (quest cleared, level up, rank up, trial cleared, penalties, warnings) and today's daily-quest notice on Home are dim, aged parchment with brown ink, never bright cream. A wax seal shows the kind: ember gold for rewards, blood red for penalties and warnings, arcane purple for rank changes. A scroll unrolls in under 400 ms. Everything else is a plain dark card. Messages stay short and blunt: "Daily quest cleared. +100 XP."
-- **Ranks** show as name and colour only: no letters, no crest.
+- **Type**, three tiers. Gothic (Grenze Gotisch) for drama only: scroll headlines (Level up, Rank up, Quest cleared, Penalty), rank names, and the level, rank and streak on Home. Carved serif (Cinzel) for page titles and section headings. The phone's own font (`system-ui`) for everything else: buttons, inputs, lists and every number you read mid-set, with tabular figures. JetBrains Mono is gone. Fonts load through `next/font/google`, as JetBrains Mono did, so no new package.
+- **The System speaks on scrolls.** System announcements (quest cleared, level up, rank up, trial cleared, penalties, warnings) and today's daily-quest notice on Home are dim, aged parchment with brown ink, never bright cream. A wax seal shows the kind: ember gold for rewards, blood red for penalties and warnings, arcane verdigris for rank changes. A scroll unrolls in under 400 ms. Everything else is a plain dark card. Messages stay short and blunt: "Daily quest cleared. +100 XP."
+- **Ranks** show as a heraldic shield in the rank's metal, with the name in its colour (R3 puts the name in; until then the shield carries the letter). Changed after the R1 review, which asked for more fantasy; the first draft said name and colour only, no crest.
 - **Words:** Quests (not missions), Loadouts (not routines).
 - **Sound:** short original sounds synthesized in code (Web Audio): a deep toll for a cleared quest, a bigger one for a level-up or rank-up. Sets are silent. One mute switch (in More and in Settings), sound on by default. No vibration: Firefox for Android has none.
 - **Screen stays on** during a workout (Screen Wake Lock), with a setting to turn it off.

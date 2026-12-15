@@ -10,9 +10,9 @@ import RestTimerBar, { useRestTimer } from "@/app/components/RestTimer";
 import LiftCard from "@/app/components/session/LiftCard";
 import CardioCard from "@/app/components/session/CardioCard";
 import ActivityPicker from "@/app/components/ActivityPicker";
-import StravaSend from "@/app/components/session/StravaSend";
 import { useMe } from "@/app/components/MeContext";
 import { api, useApi } from "@/lib/client";
+import { useScreenWakeLock } from "@/lib/wakeLock";
 import { fmtDistance, fmtDuration, fmtPace, fmtWeight, kgTo, M_PER_MI, type DistanceUnit, type WeightUnit } from "@/lib/units";
 import type { BlockDTO, CardioDTO, LiftBlockDTO, RecordHit, SessionDTO, SessionSummary, SetDTO } from "@/lib/types";
 
@@ -46,6 +46,9 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
   const [busy, setBusy] = useState(false);
 
   const finished = !!s?.endedAt;
+  // The screen stays on while the workout is live, unless that's turned off in Settings.
+  // It's let go once the finish summary shows, and when the page closes.
+  useScreenWakeLock(!!s && !finished && !summary);
 
   useEffect(() => {
     if (finished) return;
@@ -190,7 +193,6 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
         <button className="btn-secondary btn-lg" onClick={() => setPicker(true)}><Icon name="plus" /> Add exercises</button>
         <button className="btn-secondary btn-lg" onClick={() => setCardioPick(true)}><Icon name="run" /> Add cardio</button>
         <button className="btn-danger" onClick={discard}>{finished ? "Delete workout" : "Discard workout"}</button>
-        {finished && <StravaSend sessionId={s.id} startedAt={s.startedAt} source={s.source} />}
       </div>
 
       <RestTimerBar t={rest} />
@@ -199,7 +201,7 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
       {cardioPick && <ActivityPicker onClose={() => setCardioPick(false)} onPick={addCardio} />}
       {menu && <Sheet title="Workout" onClose={() => setMenu(false)} actions={[
         { label: "Rename / notes", onClick: () => setRename(true) },
-        { label: "Save as routine", onClick: async () => { const r = await api<{ id: number }>("/api/routines", { body: { fromSessionId: s.id } }); router.push(`/routines/${r.id}`); } },
+        { label: "Save as loadout", onClick: async () => { const r = await api<{ id: number }>("/api/routines", { body: { fromSessionId: s.id } }); router.push(`/routines/${r.id}`); } },
         { label: finished ? "Delete workout" : "Discard workout", danger: true, onClick: discard },
       ]} />}
       {rename && <MetaModal s={s} onClose={() => setRename(false)} onSave={async b => { await patch(b); setRename(false); }} />}
@@ -263,7 +265,6 @@ function SummaryModal({ data, onClose }: { data: { summary: SessionSummary; reco
           </ul>
         </>
       )}
-      <StravaSend sessionId={s.id} startedAt={s.startedAt} source={s.source} />
     </Modal>
   );
 }

@@ -5,10 +5,12 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "AstroFit",
     short_name: "AstroFit",
     description: "Self-hosted lifting and cardio tracker",
-    start_url: "/",
+    // The app opens on the System. `id` keeps the identity installs got from the old start_url.
+    id: "/",
+    start_url: "/system",
     display: "standalone",
-    background_color: "#0a0a12",
-    theme_color: "#0a0a12",
+    background_color: "#070b0d",
+    theme_color: "#070b0d",
     icons: [
       { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
       { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },

@@ -36,7 +36,7 @@ function toDTO(b: RB, ex: Map<number, any>, ac: Map<number, any>): RoutineBlockD
 
 export function getRoutine(userId: number, id: number): RoutineDTO {
   const r = listRoutines(userId).find(x => x.id === id);
-  if (!r) throw notFound("Routine not found");
+  if (!r) throw notFound("Loadout not found");
   return r;
 }
 
@@ -66,7 +66,7 @@ export function writeBlocks(userId: number, routineId: number, blocks: RoutineBl
 export function createRoutine(userId: number, name: string, notes: string | null, blocks: RoutineBlockDTO[], programId: number | null = null) {
   return db.transaction(() => {
     const info = db.prepare("INSERT INTO routines (user_id, program_id, name, notes) VALUES (?, ?, ?, ?)")
-      .run(userId, programId, String(name).trim().slice(0, 100) || "Routine", notes ? String(notes).slice(0, 5000) : null);
+      .run(userId, programId, String(name).trim().slice(0, 100) || "Loadout", notes ? String(notes).slice(0, 5000) : null);
     const id = Number(info.lastInsertRowid);
     writeBlocks(userId, id, blocks);
     return id;
@@ -75,9 +75,9 @@ export function createRoutine(userId: number, name: string, notes: string | null
 
 export function updateRoutine(userId: number, id: number, p: { name?: string; notes?: string | null; blocks?: RoutineBlockDTO[] }) {
   const r = db.prepare("SELECT id FROM routines WHERE id = ? AND user_id = ?").get(id, userId);
-  if (!r) throw notFound("Routine not found");
+  if (!r) throw notFound("Loadout not found");
   db.transaction(() => {
-    if (p.name !== undefined) db.prepare("UPDATE routines SET name = ? WHERE id = ?").run(String(p.name).trim().slice(0, 100) || "Routine", id);
+    if (p.name !== undefined) db.prepare("UPDATE routines SET name = ? WHERE id = ?").run(String(p.name).trim().slice(0, 100) || "Loadout", id);
     if (p.notes !== undefined) db.prepare("UPDATE routines SET notes = ? WHERE id = ?").run(p.notes ? String(p.notes).slice(0, 5000) : null, id);
     if (p.blocks) writeBlocks(userId, id, p.blocks);
     db.prepare("UPDATE routines SET updated_at = ? WHERE id = ?").run(nowIso(), id);

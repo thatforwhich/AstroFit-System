@@ -41,7 +41,6 @@ export default function BuilderPage() {
     <div className="page page-narrow">
       <div className="dash-header"><div>
         <h1 className="dash-title">Builder</h1>
-        <p className="dash-subtitle">Generate one workout or a full weekly program, then edit anything you like.</p>
       </div></div>
       <div className="tabs">
         <button className={`tab ${tab === "workout" ? "active" : ""}`} onClick={() => setTab("workout")}>One workout</button>
@@ -168,7 +167,7 @@ function WorkoutTab() {
           <RoutineEditor key={plan.gen} blocks={plan.blocks} onChange={blocks => setPlan({ ...plan, blocks })} />
           <div className="flex gap-2" style={{ marginTop: 18, flexWrap: "wrap" }}>
             <button className="btn-primary" disabled={busy || !plan.blocks.length} onClick={startNow}><Icon name="play" size={14} /> Start now</button>
-            <button className="btn-secondary" disabled={busy || !plan.blocks.length} onClick={saveRoutine}>Save as routine</button>
+            <button className="btn-secondary" disabled={busy || !plan.blocks.length} onClick={saveRoutine}>Save as loadout</button>
           </div>
         </div>
       )}
@@ -317,7 +316,7 @@ function ProgramTab() {
     try {
       await api("/api/programs", { body: { name: plan.name, goal, config, days: plan.days.map(({ weekday, name, blocks }) => ({ weekday, name, blocks })) } });
       setPlan(null);
-      setMsg("Program saved and active. Today now shows it.");
+      setMsg("Program saved and active.");
       await reload();
     } catch (e) { setErr((e as Error).message); }
     finally { setBusy(false); }
@@ -330,7 +329,7 @@ function ProgramTab() {
   }
 
   async function remove(p: SavedProgram) {
-    if (!confirm(`Delete “${p.name}” and its routines? Logged workouts stay in your history.`)) return;
+    if (!confirm(`Delete “${p.name}” and its loadouts? Logged workouts stay in your history.`)) return;
     setErr("");
     try { await api(`/api/programs/${p.id}`, { method: "DELETE" }); await reload(); }
     catch (e) { setErr((e as Error).message); }
@@ -344,7 +343,7 @@ function ProgramTab() {
             <input type="checkbox" checked={personal} onChange={e => togglePersonal(e.target.checked)} />
             <span>
               <b>Base it on me</b>
-              <span>Uses your workout history, weight, height and body fat to pick the days, split, goal, cardio and sets that suit you now.</span>
+              <span>Uses your workout history, weight and height to pick the days, split, goal, cardio and sets that suit you now.</span>
             </span>
           </label>
           {personal && profile && <PersonalPlan profile={profile} unit={me.weightUnit} today={today} onSaved={takeProfile} />}

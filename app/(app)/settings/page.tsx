@@ -1,21 +1,44 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import Icon from "@/app/components/Icon";
 import PushCard from "@/app/components/PushCard";
-import StravaCard from "@/app/components/StravaCard";
 import SignInsCard from "@/app/components/SignInsCard";
 import { RestModal } from "@/app/components/session/LiftCard";
 import { useMe } from "@/app/components/MeContext";
 import { api } from "@/lib/client";
+import { MUTE_EVENT, isMuted, setMuted } from "@/lib/sound";
 import { fmtDuration } from "@/lib/units";
+import { setKeepScreenOn, useKeepScreenOn } from "@/lib/wakeLock";
+
+function subscribeMuted(onChange: () => void) {
+  window.addEventListener(MUTE_EVENT, onChange);
+  window.addEventListener("storage", onChange);
+  return () => {
+    window.removeEventListener(MUTE_EVENT, onChange);
+    window.removeEventListener("storage", onChange);
+  };
+}
+
+/** Two-way switch in the same look as the unit pickers. */
+function OnOff({ on, label, onChange }: { on: boolean; label: string; onChange: (on: boolean) => void }) {
+  return (
+    <div className="seg" role="group" aria-label={label}>
+      <button type="button" className={on ? "on" : ""} aria-pressed={on} onClick={() => onChange(true)}>On</button>
+      <button type="button" className={on ? "" : "on"} aria-pressed={!on} onClick={() => onChange(false)}>Off</button>
+    </div>
+  );
+}
 
 export default function SettingsPage() {
   const { me, reloadMe } = useMe();
   const [rest, setRest] = useState(false);
   const [pw, setPw] = useState({ current: "", next: "" });
   const [msg, setMsg] = useState("");
+  // Both are saved on this device (localStorage). Sound stays in sync with the switch in More.
+  const muted = useSyncExternalStore(subscribeMuted, isMuted, () => false);
+  const screenOn = useKeepScreenOn();
 
   async function set(body: Record<string, unknown>) {
     await api("/api/me", { method: "PATCH", body });
@@ -49,16 +72,23 @@ export default function SettingsPage() {
         </div>
       </div>
 
-      <PushCard />
+      <div className="card section">
+        <div className="card-title" style={{ marginBottom: 6 }}>Sound and screen</div>
+        <div className="settings-row">
+          <div><div className="settings-label">Sound effects</div></div>
+          <OnOff label="Sound effects" on={!muted} onChange={on => setMuted(!on)} />
+        </div>
+        <div className="settings-row">
+          <div><div className="settings-label">Keep the screen on during workouts</div></div>
+          <OnOff label="Keep the screen on during workouts" on={screenOn} onChange={setKeepScreenOn} />
+        </div>
+      </div>
 
-      <StravaCard />
+      <PushCard />
 
       <div className="card section">
         <div className="card-title" style={{ marginBottom: 6 }}>Your data</div>
-        <div className="settings-row">
-          <div><div className="settings-label">Import runs</div><div className="settings-hint">From Strava, GPX/FIT files, or automatically from your iPhone</div></div>
-          <Link href="/settings/runs" className="btn-secondary btn-sm"><Icon name="run" size={14} /> Set up</Link>
-        </div>
+        {/* Run import and Strava are hidden (SPEC.md §14): /settings/runs and the Strava routes stay, with no way in from here. */}
         <div className="settings-row">
           <div><div className="settings-label">Import from Strong</div><div className="settings-hint">Bring in your Strong workout history (CSV export)</div></div>
           <Link href="/settings/import" className="btn-secondary btn-sm"><Icon name="upload" size={14} /> Import</Link>

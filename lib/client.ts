@@ -67,3 +67,26 @@ export function localDay(d: Date = new Date()) {
   const p = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
+
+/**
+ * Today's `localDay()`, kept current: it moves on at midnight, and is checked again whenever the
+ * page comes back on screen (a phone pauses timers while the screen is off).
+ */
+export function useLocalDay(): string {
+  const [day, setDay] = useState(() => localDay());
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const check = () => {
+      setDay(localDay());
+      clearTimeout(timer);
+      const now = new Date();
+      const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+      timer = setTimeout(check, midnight.getTime() - now.getTime() + 1000);
+    };
+    const onShow = () => { if (document.visibilityState === "visible") check(); };
+    check();
+    document.addEventListener("visibilitychange", onShow);
+    return () => { clearTimeout(timer); document.removeEventListener("visibilitychange", onShow); };
+  }, []);
+  return day;
+}

@@ -1,8 +1,9 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/client";
+import { playSound } from "@/lib/sound";
 import type { LedgerEntry } from "@/lib/system/engine";
 
 // System windows for unseen events (level-up, rank-up, penalties). The System page shows them
@@ -41,12 +42,23 @@ export function popupBody(e: LedgerEntry) {
 
 export const isPenaltyKind = (k: string) => ["rank_down", "rank_decay", "decay_warning", "daily_missed", "penalty_failed", "plan_missed"].includes(k);
 
+/** Windows that come with the level-up sound (SPEC.md §13). */
+export const isFanfareKind = (k: string) => ["level_up", "rank_up", "trial_cleared"].includes(k);
+
 /** Shows `popups` one at a time; acknowledging the last marks them (and older unseen ones) seen. */
 export function SystemPopups({ popups, onDone }: { popups: LedgerEntry[]; onDone: () => void }) {
   const [idx, setIdx] = useState(0);
   const ids = popups.map(p => p.key).join("|");
   useEffect(() => setIdx(0), [ids]);
   const popup = popups[idx];
+  const shown = popup ? `${popup.key}:${popup.kind}` : "";
+  const played = useRef("");
+  useEffect(() => {
+    // Once per window, even when the list is fetched again while it is up.
+    if (!popup || played.current === shown) return;
+    played.current = shown;
+    if (isFanfareKind(popup.kind)) playSound("levelUp");
+  }, [shown]);
   if (!popup) return null;
 
   async function ack() {
@@ -58,8 +70,9 @@ export function SystemPopups({ popups, onDone }: { popups: LedgerEntry[]; onDone
 
   return (
     <div className="sys-popup-backdrop sys-popup-host">
+      {isFanfareKind(popup.kind) && <div className="sys-popup-rays" aria-hidden="true" />}
       <div className={`sys-popup ${isPenaltyKind(popup.kind) ? "sys-popup-red" : ""}`} role="dialog" aria-modal="true">
-        <div className="sys-popup-tag">[ SYSTEM ]</div>
+        <div className="sys-popup-tag">The System</div>
         <div className="sys-popup-title">{popupTitle(popup)}</div>
         <p>{popupBody(popup)}</p>
         <div className="sys-popup-meta">{popup.day}{popups.length > 1 ? ` · ${idx + 1}/${popups.length}` : ""}</div>

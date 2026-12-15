@@ -1,15 +1,12 @@
 import "./globals.css";
 import type { Metadata, Viewport } from "next";
-import { JetBrains_Mono } from "next/font/google";
-import CircuitBackground from "./components/CircuitBackground";
+import { Cinzel, Grenze_Gotisch } from "next/font/google";
 import SwRegister from "./components/SwRegister";
 
-const mono = JetBrains_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800"],
-  variable: "--font-jetbrains",
-  display: "swap",
-});
+// SPEC.md §13 type tiers: Cinzel for page titles and section headings, Grenze Gotisch for drama only.
+// Everything else uses the phone's own font (--font-ui in globals.css).
+const serif = Cinzel({ subsets: ["latin"], weight: ["500", "600", "700"], variable: "--font-serif", display: "swap" });
+const gothic = Grenze_Gotisch({ subsets: ["latin"], weight: ["500", "600", "700"], variable: "--font-gothic", display: "swap" });
 
 export const metadata: Metadata = {
   title: "AstroFit",
@@ -21,7 +18,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0a0a12",
+  themeColor: "#070b0d",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
@@ -30,8 +27,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body className={mono.variable}>
-        <CircuitBackground />
+      <body className={`${serif.variable} ${gothic.variable}`}>
         <SwRegister />
         {children}
       </body>

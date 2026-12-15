@@ -50,7 +50,7 @@ export default function RoutinePage({ params }: { params: Promise<{ id: string }
 
   return (
     <div className="page page-narrow">
-      <Link href="/routines" className="view-all-link"><Icon name="back" size={12} /> Routines</Link>
+      <Link href="/routines" className="view-all-link"><Icon name="back" size={12} /> Loadouts</Link>
       <div className="form-stack" style={{ margin: "14px 0 18px" }}>
         <input className="form-input routine-name" value={name} onChange={e => { setName(e.target.value); setDirty(true); }} />
         <textarea className="form-textarea" placeholder="Notes (optional)" value={notes} onChange={e => { setNotes(e.target.value); setDirty(true); }} style={{ minHeight: 50 }} />

@@ -2,8 +2,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { api, useApi } from "@/lib/client";
+import { playSound } from "@/lib/sound";
 import type { systemView } from "@/lib/system/service";
-import { SystemPopups } from "./Popups";
+import { isFanfareKind, SystemPopups } from "./Popups";
 
 // The System: a status window over AstroFit's own history. Everything here is derived on the
 // server (lib/system/service.ts); this page only shows it and sends config and quick-log requests.
@@ -38,15 +39,17 @@ const STAT_HINTS: Record<string, string> = {
   STR: "Relative strength", VIT: "Consistency", END: "Work capacity", INT: "Training smarts", SEN: "Self-awareness",
 };
 
-function Bar({ value, max, tone = "blue" }: { value: number; max: number; tone?: "blue" | "red" | "gold" }) {
+// A full bar is earned and lights up gold (`is-full`); the XP bar is the big one.
+function Bar({ value, max, tone = "blue" }: { value: number; max: number; tone?: "blue" | "red" | "xp" }) {
   const pct = max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 0;
-  return <div className={`sys-bar sys-bar-${tone}`}><div style={{ width: `${pct}%` }} /></div>;
+  return <div className={`sys-bar sys-bar-${tone}${pct >= 100 ? " is-full" : ""}`}><div style={{ width: `${pct}%` }} /></div>;
 }
 
-function Window({ title, tone, children, right }: { title: string; tone?: "red" | "gold"; children: React.ReactNode; right?: React.ReactNode }) {
+// `id` and `headId` are link targets: /system#daily (Train sheet) and /system#quests (Quests tab).
+function Window({ title, tone, children, right, id, headId }: { title: string; tone?: "red" | "gold"; children: React.ReactNode; right?: React.ReactNode; id?: string; headId?: string }) {
   return (
-    <section className={`sys-window ${tone ? `sys-window-${tone}` : ""}`}>
-      <header className="sys-window-head"><span>{title}</span>{right}</header>
+    <section id={id} className={`sys-window ${tone ? `sys-window-${tone}` : ""}`}>
+      <header id={headId} className="sys-window-head"><span>{title}</span>{right}</header>
       {children}
     </section>
   );
@@ -65,6 +68,17 @@ export default function SystemPage() {
     setErr("");
     try { setData(await api<View>(url, { method, body })); }
     catch (e) { setErr((e as Error).message); }
+  }
+
+  // A quick-log that clears the daily quest tolls, unless a level-up window (louder) comes with it.
+  async function quickLog(b: Record<Part, number>) {
+    setErr("");
+    const before = data?.configured ? data.daily.status : null;
+    try {
+      const v = await api<View>("/api/system/quick-log", { method: "POST", body: b });
+      setData(v);
+      if (v.configured && before !== "cleared" && v.daily.status === "cleared" && !v.popups.some(p => isFanfareKind(p.kind))) playSound("quest");
+    } catch (e) { setErr((e as Error).message); }
   }
 
   if (error) return <div className="page"><div className="sys-error">{error}</div></div>;
@@ -87,7 +101,7 @@ export default function SystemPage() {
       )}
       {data.paused && <Window title="Paused"><p className="sys-line">Today is a declared pause. No XP, penalties or decay.</p></Window>}
       {data.penalty && <Penalty data={data} />}
-      <Daily data={data} onLog={b => send("/api/system/quick-log", "POST", b)} />
+      <Daily data={data} onLog={quickLog} />
       <Plan data={data} />
       <Weekly data={data} />
       <Trials data={data} />
@@ -104,7 +118,7 @@ function Awaken({ data, onSubmit, err }: { data: View; onSubmit: (b: unknown) =>
     <div className="page page-narrow sys-page">
       <Window title="System">
         <div className="sys-awaken">
-          <div className="sys-popup-tag">[ SYSTEM ]</div>
+          <div className="sys-popup-tag">The System</div>
           <p className="sys-line">A player candidate has been detected.</p>
           <p className="sys-muted">
             The System reads what you log here and turns it into daily and weekly quests, XP, levels and ranks.
@@ -131,11 +145,11 @@ function Status({ data }: { data: Ready }) {
       <div className="sys-status">
         <div className="sys-level"><span className="sys-label">Level</span><b>{s.level}</b></div>
         <div className={`sys-rank sys-rank-${s.rank}`}><span className="sys-label">Rank</span><b>{s.rank}</b></div>
-        <div className="sys-level"><span className="sys-label">Streak</span><b>{s.streak}</b></div>
+        <div className={`sys-streak${s.streak > 0 ? " is-lit" : ""}`}><span className="sys-label">Streak</span><b>{s.streak}</b></div>
       </div>
       <div className="sys-xp">
-        <Bar value={s.xpIntoLevel} max={span} tone="gold" />
-        <div className="sys-xp-text"><span>XP {s.xpIntoLevel.toLocaleString()} / {span.toLocaleString()}</span><span>{s.totalXp.toLocaleString()} total</span></div>
+        <Bar value={s.xpIntoLevel} max={span} tone="xp" />
+        <div className="sys-xp-text"><span><b>{s.xpIntoLevel.toLocaleString()}</b> / {span.toLocaleString()} XP</span><span>{s.totalXp.toLocaleString()} total</span></div>
       </div>
       <div className="sys-stats">
         {Object.entries(data.stats).map(([k, v]) => (
@@ -153,7 +167,7 @@ function Status({ data }: { data: Ready }) {
 function Penalty({ data }: { data: Ready }) {
   const p = data.penalty!;
   return (
-    <Window title="Penalty quest" tone="red" right={<span className={`sys-chip ${p.status === "cleared" ? "sys-chip-ok" : "sys-chip-red"}`}>{p.status === "cleared" ? "Cleared" : "Active"}</span>}>
+    <Window id="quests" title="Penalty quest" tone={p.status === "cleared" ? "gold" : "red"} right={<span className={`sys-chip ${p.status === "cleared" ? "sys-chip-ok" : "sys-chip-red"}`}>{p.status === "cleared" ? "Cleared" : "Active"}</span>}>
       <p className="sys-line">Yesterday&apos;s daily ({p.missedDay}) was not cleared. Finish this by midnight or lose XP and your streak.</p>
       <div className="sys-quest-rows">
         {PARTS.map(({ id, label }) => (
@@ -190,7 +204,7 @@ function Daily({ data, onLog }: { data: Ready; onLog: (b: Record<Part, number>) 
   }
 
   return (
-    <Window title="Daily quest: body conditioning" right={<span className={`sys-chip ${d.status === "cleared" ? "sys-chip-ok" : ""}`}>{statusText[d.status] ?? d.status}</span>}>
+    <Window id="daily" headId={data.penalty ? undefined : "quests"} tone={d.status === "cleared" ? "gold" : undefined} title="Daily quest: body conditioning" right={<span className={`sys-chip ${d.status === "cleared" ? "sys-chip-ok" : ""}`}>{statusText[d.status] ?? d.status}</span>}>
       <div className="sys-quest-rows">
         {PARTS.map(({ id, label }) => (
           <div key={id} className="sys-quest-row">
