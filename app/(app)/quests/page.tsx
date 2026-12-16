@@ -2,15 +2,17 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { useMe } from "@/app/components/MeContext";
 import { useApi } from "@/lib/client";
 import { dayLong, dayShort, dayText, fmtCount, ledgerXp, signedXp, trialRows } from "@/lib/system/display";
 import type { LedgerKind } from "@/lib/system/engine";
+import { milestoneRows, milestonesMeta, type BadgeView } from "@/lib/system/milestoneText";
 import { RULES, rankName } from "@/lib/system/rules";
 import { SystemPopups } from "../system/Popups";
 import { Bar, DailyScroll, Momentum, Shield, useSystem, WeeklyQuests, Window, type Ready, type View } from "../system/ui";
 
 // Quests (SPEC §14): today's quest (the penalty quest when there is one), today's workout, the
-// weekly quests, the rank trials and the log. Milestones join in R7.
+// weekly quests, the rank trials, the milestones (§12) and the log.
 
 /** Log entries shown before "View all". */
 const LATEST = 8;
@@ -43,6 +45,7 @@ export default function QuestsPage() {
       <WorkoutQuest data={data} />
       <WeeklyQuests data={data} />
       <Trials data={data} />
+      <Milestones data={data} />
       <Log data={data} />
     </Page>
   );
@@ -121,6 +124,48 @@ function Trials({ data }: { data: Ready }) {
         </p>
       )}
     </Window>
+  );
+}
+
+/**
+ * SPEC §12: one row of medallions per badge line. Earned ones are forged in ember, the next one
+ * wears a ring of how far there is to go, and the rest are plain.
+ */
+function Milestones({ data }: { data: Ready }) {
+  const { me } = useMe();
+  const rows = milestoneRows(data.milestones, data.today, me.weightUnit);
+  return (
+    <Window title="Milestones" meta={milestonesMeta(rows)}>
+      <ul className="sys-ms">
+        {rows.map(r => (
+          <li key={r.line} className="sys-ms-row">
+            <div className="sys-ms-top">
+              <span className="sys-ms-name">{r.name}</span>
+              <span className="sys-ms-count">{r.earned} / {r.badges.length}</span>
+            </div>
+            <p className="sys-ms-text">{r.text}</p>
+            <ol className="sys-ms-badges">
+              {r.badges.map(b => <Medallion key={b.threshold} badge={b} />)}
+            </ol>
+          </li>
+        ))}
+      </ul>
+      <p className="sys-window-note">Counted from your start date. Badges stay earned.</p>
+    </Window>
+  );
+}
+
+function Medallion({ badge: b }: { badge: BadgeView }) {
+  const when = b.earnedOn ? ` ${dayText(b.earnedOn)}` : "";
+  return (
+    <li className={`sys-ms-badge is-${b.state}${b.label.length > 3 ? " is-long" : ""}${b.isNew ? " is-new" : ""}`}
+      title={`${b.text}${when}`} style={b.state === "next" ? ({ "--p": b.pct } as React.CSSProperties) : undefined}>
+      <span className="sys-ms-face" aria-hidden="true">
+        <b>{b.label}</b>{b.sub && <small>{b.sub}</small>}
+      </span>
+      {b.isNew && <span className="sys-ms-new" aria-hidden="true">New</span>}
+      <span className="sr-only">{b.text}{when}{b.isNew ? ", new" : ""}.</span>
+    </li>
   );
 }
 

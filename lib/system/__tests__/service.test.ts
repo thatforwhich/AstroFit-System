@@ -182,7 +182,7 @@ describe("recompute and cache (SPEC §15)", () => {
     updateConfig(1, { enabled: true });
     const c = compute(1)!;
     expect(OUTPUT_VERSION).toBeGreaterThanOrEqual(1);
-    expect(RULES_VERSION).toBe(5);
+    expect(RULES_VERSION).toBeGreaterThanOrEqual(5);
     // The stamp as it was before R3: no output version in it.
     const before = createHash("sha1").update(JSON.stringify(c.snapshot)).update(JSON.stringify({ ...c.config, updatedAt: undefined })).update(`|${c.today}`).digest("hex");
     expect(historyStamp(c.snapshot, c.config, c.today)).not.toBe(before);

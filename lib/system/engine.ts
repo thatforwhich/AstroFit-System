@@ -12,6 +12,7 @@
 import { addDays, localDay, mondayOf, safeTz } from "../tz";
 import type { BodyweightTarget } from "./bodyweight";
 import { finishedInOrder, liftHistory } from "./lifts";
+import { milestonesOf, type MilestoneProgress } from "./milestones";
 import { DAILY_PARTS, RANKS, RULES, levelForXp, rankName, streakBonusXp, xpForLevel, type DailyPart, type DailyTargets, type Rank, type Rules } from "./rules";
 import type { Snapshot, SnapshotExercise } from "./snapshot";
 import { patternMap, statsCalculator, type Stats, type StatsProgress } from "./stats";
@@ -154,6 +155,8 @@ export type EngineResult = {
   decay: DecayStatus;
   /** Whether today is a paused day. */
   paused: boolean;
+  /** SPEC §12: every badge line, counted from the start date. No XP yet. */
+  milestones: MilestoneProgress[];
 };
 
 const ZERO: DailyTotals = { pushup: 0, situp: 0, squat: 0, plank: 0 };
@@ -340,6 +343,7 @@ export function runEngine(snapshot: Snapshot, config: SystemConfig, today: strin
   let rank: Rank = "E";
   let streak = 0;
   let streakStart = "";
+  const streakReached = new Map<number, string>(); // first day each streak length was reached (SPEC §12)
   let workout: WorkoutToday | null = null;
   let week: WeekStatus | null = null;
   let penalty: PenaltyQuest | null = null;
@@ -418,6 +422,7 @@ export function runEngine(snapshot: Snapshot, config: SystemConfig, today: strin
           if (!penaltyOpen) {
             if (streak === 0) streakStart = day;
             streak++;
+            if (!streakReached.has(streak)) streakReached.set(streak, day);
             const bonus = streakBonusXp(streak, rules.streakBonus);
             if (bonus > 0) gain({ key: `streak:${streakStart}:${streak}`, day, kind: "streak_bonus", xp: bonus, reason: `Daily streak: ${streak} days` });
           }
@@ -542,5 +547,8 @@ export function runEngine(snapshot: Snapshot, config: SystemConfig, today: strin
     penalty, trials, stats: statsAt(today, progress),
     decay: { inactiveDays: inactive, tiers, warning: inactive >= rules.decay.warnDays },
     paused: paused.has(today),
+    milestones: milestonesOf(running
+      ? { snapshot, tz, startDate: config.startDate, today, counted, paused, dailyCleared: progress.dailyCleared, ledger, days, dailyExercises, streakReached, streak }
+      : null, rules),
   };
 }

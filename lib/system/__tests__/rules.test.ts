@@ -42,8 +42,8 @@ describe("rules: daily targets (SPEC §3)", () => {
 });
 
 describe("rules: spec v2 (SPEC §4, §5, §10b)", () => {
-  it("is rules version 5", () => {
-    expect(RULES_VERSION).toBe(5);
+  it("is rules version 6 (R7 added the milestones, SPEC §12)", () => {
+    expect(RULES_VERSION).toBe(6);
   });
 
   it("workout quests and effort match SPEC §4", () => {
@@ -85,5 +85,19 @@ describe("rules: bodyweight target (SPEC §11)", () => {
     expect(goalKg.min).toBeLessThan(goalKg.max);
     expect(ratePerWeek.min).toBeGreaterThan(0);
     expect(ratePerWeek.min).toBeLessThan(ratePerWeek.max);
+  });
+});
+
+describe("rules: milestones (SPEC §12)", () => {
+  it("matches the spec table", () => {
+    expect(RULES.milestones).toEqual({
+      attendance: [10, 25, 50, 100, 250],
+      dailies: [10, 50, 100, 365],
+      sweeps: [1, 10, 25],
+      workingSets: [100, 500, 1000, 5000],
+      streaks: [7, 30, 100],
+      records: [10, 50, 100],
+      bulkKg: [2, 5, 10],
+    });
   });
 });
