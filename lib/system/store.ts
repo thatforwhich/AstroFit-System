@@ -9,11 +9,12 @@
 import type Database from "better-sqlite3";
 import { BODYWEIGHT, DAILY_PARTS, WEEKLY_TARGET, type DailyPart } from "./rules";
 import type { BodyweightTarget } from "./bodyweight";
+import { isCheckinKind, type ConfirmedCheckin } from "./checkins";
 import type { DailyMapping, EngineResult, Pause, SystemConfig } from "./engine";
 import type { LoadoutSet } from "./loadouts";
 
 /** Bump when the shape of the `system_*` tables changes, and add a step to `STEPS`. */
-export const SYSTEM_SCHEMA_VERSION = 2;
+export const SYSTEM_SCHEMA_VERSION = 3;
 export const SCHEMA_SETTING = "system_schema_version";
 
 const STEPS: string[] = [
@@ -50,6 +51,14 @@ const STEPS: string[] = [
      weight_kg        REAL,
      reps             INTEGER,
      PRIMARY KEY (routine_block_id, position)
+   );`,
+  // 3 (R8, SPEC §10a): confirmed check-ins, at most one a local day.
+  `CREATE TABLE IF NOT EXISTS system_checkins (
+     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     day     TEXT    NOT NULL,
+     kind    TEXT    NOT NULL CHECK (kind IN ('rest','eat','stretch')),
+     at      TEXT    NOT NULL,
+     PRIMARY KEY (user_id, day)
    );`,
 ];
 
@@ -152,6 +161,20 @@ export function saveConfig(database: Database.Database, userId: number, c: Syste
     ON CONFLICT(user_id) DO UPDATE SET enabled = excluded.enabled, start_date = excluded.start_date, tz = excluded.tz,
       pauses = excluded.pauses, overrides = excluded.overrides, updated_at = excluded.updated_at`)
     .run(userId, c.enabled ? 1 : 0, c.startDate, c.tz, JSON.stringify(c.pauses ?? []), JSON.stringify(overrides), now);
+}
+
+// ── Check-ins (R8, SPEC §10a) ───────────────────────────────────────────────
+
+/** The user's confirmed check-ins, oldest first. */
+export function readCheckins(database: Database.Database, userId: number): ConfirmedCheckin[] {
+  return (database.prepare("SELECT day, kind, at FROM system_checkins WHERE user_id = ? ORDER BY day").all(userId) as ConfirmedCheckin[])
+    .filter(c => isCheckinKind(c.kind));
+}
+
+/** Records a confirmed check-in. False when that day already has one. */
+export function addCheckin(database: Database.Database, userId: number, c: ConfirmedCheckin): boolean {
+  return database.prepare("INSERT OR IGNORE INTO system_checkins (user_id, day, kind, at) VALUES (?, ?, ?, ?)")
+    .run(userId, c.day, c.kind, c.at).changes === 1;
 }
 
 // ── Cache ───────────────────────────────────────────────────────────────────

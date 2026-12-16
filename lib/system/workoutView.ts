@@ -21,6 +21,7 @@ export type Chip = { key: string; text: string; tone: "ok" | "live" | "plain" };
 /** Short names for the other things finishing can add. */
 const OTHER_NAMES: Partial<Record<LedgerKind, string>> = {
   cardio: "Cardio", weekly_cleared: "Weekly quest", streak_bonus: "Streak bonus", daily_cleared: "Daily quest", weigh_in: "Weigh-in",
+  checkin: "Check-in",
 };
 
 function otherName(g: LedgerGain): string {

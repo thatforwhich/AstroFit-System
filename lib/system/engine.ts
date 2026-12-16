@@ -10,7 +10,8 @@
 // use the rank at the start of that day, which depends on XP and trials up to the day before.
 
 import { addDays, localDay, mondayOf, safeTz } from "../tz";
-import type { BodyweightTarget } from "./bodyweight";
+import { weighInsOf, type BodyweightTarget } from "./bodyweight";
+import { checkinDays, checkinEvents, mobilityToday, type CheckinDay, type ConfirmedCheckin } from "./checkins";
 import { finishedInOrder, liftHistory } from "./lifts";
 import { milestonesOf, type MilestoneProgress } from "./milestones";
 import { DAILY_PARTS, RANKS, RULES, levelForXp, rankName, streakBonusXp, xpForLevel, type DailyPart, type DailyTargets, type Rank, type Rules } from "./rules";
@@ -42,8 +43,13 @@ export type SystemConfig = {
   weightedVariant?: number[];
   /** SPEC §5: counted workouts a week, 1–7. Defaults to rules.weeklyTarget.default. */
   weeklyTarget?: number;
-  /** SPEC §11: the bodyweight target. Display only for now; the Eat check-in (§10a) will read it. */
+  /** SPEC §11: the bodyweight target. No XP of its own; the Eat check-in (§10a) reads it. */
   bodyweightTarget?: BodyweightTarget;
+  /**
+   * SPEC §2, §10a: the check-ins the user confirmed (`system_checkins`). They come in with the
+   * config so every run, and the cache stamp, sees them.
+   */
+  checkins?: ConfirmedCheckin[];
 };
 
 export type LedgerKind =
@@ -51,7 +57,7 @@ export type LedgerKind =
   | WorkoutQuestKind | "cardio" | WeeklyEvent["kind"] | "week_short" | "streak_bonus"
   | "penalty_cleared" | "penalty_failed" | "penalty_void"
   | "decay_warning" | "rank_decay" | "comeback"
-  | "trial_cleared" | "rank_up" | "rank_down";
+  | "trial_cleared" | "rank_up" | "rank_down" | "checkin";
 
 export type LedgerEntry = {
   /** Stable id for this event, e.g. "daily:2026-12-14" or "level:5". */
@@ -157,6 +163,10 @@ export type EngineResult = {
   paused: boolean;
   /** SPEC §12: every badge line, counted from the start date. No XP yet. */
   milestones: MilestoneProgress[];
+  /** SPEC §10a: today's check-in, offered or confirmed; null when none is due today. */
+  checkin: CheckinDay | null;
+  /** SPEC §10a advice: today is a rest day after a counted workout, so light mobility work. */
+  mobility: boolean;
 };
 
 const ZERO: DailyTotals = { pushup: 0, situp: 0, squat: 0, plank: 0 };
@@ -344,6 +354,7 @@ export function runEngine(snapshot: Snapshot, config: SystemConfig, today: strin
   let streak = 0;
   let streakStart = "";
   const streakReached = new Map<number, string>(); // first day each streak length was reached (SPEC §12)
+  let checkins = new Map<string, CheckinDay>();
   let workout: WorkoutToday | null = null;
   let week: WeekStatus | null = null;
   let penalty: PenaltyQuest | null = null;
@@ -357,7 +368,19 @@ export function runEngine(snapshot: Snapshot, config: SystemConfig, today: strin
   if (running) {
     const scheduled = new Map<string, LedgerEntry[]>();
     const schedule = (e: LedgerEntry) => scheduled.set(e.day, [...(scheduled.get(e.day) ?? []), e]);
-    for (const day of [...counted].sort()) for (const e of workoutEvents(days.get(day)!, momentumOn(day, counted, target, rules), rules)) schedule(e);
+    const effortByDay = new Map<string, number>();
+    for (const day of [...counted].sort()) {
+      for (const e of workoutEvents(days.get(day)!, momentumOn(day, counted, target, rules), rules)) {
+        schedule(e);
+        if (e.kind === "workout_effort") effortByDay.set(day, (effortByDay.get(day) ?? 0) + e.xp);
+      }
+    }
+    // SPEC §10a: check-ins. They read workouts and weigh-ins, never rank, so they're settled here.
+    checkins = checkinDays({
+      startDate: config.startDate, today, paused, counted, effortByDay,
+      weighIns: weighInsOf(snapshot.bodyEntries, today), target: config.bodyweightTarget ?? null, confirmed: config.checkins ?? [],
+    }, rules);
+    for (const e of checkinEvents(checkins, rules)) schedule(e);
     // SPEC §10b: cardio XP. Never a workout; paused days give nothing.
     for (const [day, c] of cardioByDay(snapshot, tz, rules)) {
       if (day < config.startDate || day > today || paused.has(day) || c.xp <= 0) continue;
@@ -547,6 +570,8 @@ export function runEngine(snapshot: Snapshot, config: SystemConfig, today: strin
     penalty, trials, stats: statsAt(today, progress),
     decay: { inactiveDays: inactive, tiers, warning: inactive >= rules.decay.warnDays },
     paused: paused.has(today),
+    checkin: checkins.get(today) ?? null,
+    mobility: running && mobilityToday(today, counted),
     milestones: milestonesOf(running
       ? { snapshot, tz, startDate: config.startDate, today, counted, paused, dailyCleared: progress.dailyCleared, ledger, days, dailyExercises, streakReached, streak }
       : null, rules),

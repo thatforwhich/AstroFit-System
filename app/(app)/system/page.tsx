@@ -6,15 +6,20 @@ import Icon from "@/app/components/Icon";
 import { useMe } from "@/app/components/MeContext";
 import { useShell } from "@/app/components/ShellContext";
 import { api } from "@/lib/client";
+import { CHECKIN_MESSAGES, CHECKIN_NAMES, MOBILITY_ADVICE } from "@/lib/system/checkinText";
+import type { CheckinKind } from "@/lib/system/checkins";
 import { dayText, dayWeekday, decayNote } from "@/lib/system/display";
 import { kgText, laneLine } from "@/lib/system/progressText";
+import { RULES } from "@/lib/system/rules";
+import { playSound } from "@/lib/sound";
 import { SystemPopups } from "./Popups";
-import { DailyScroll, Flame, Medal, Momentum, RankMark, Scroll, Seal, useSystem, WeeklyQuests, Window, XpBar, type Ready, type View } from "./ui";
+import { DailyScroll, Flame, Medal, Momentum, RankMark, Scroll, Seal, Unbroken, useSystem, WeeklyQuests, Window, XpBar, type Ready, type View } from "./ui";
 
 // Home (SPEC §14): the System opens here. Level, rank, streak, XP and momentum; today's quest on
-// a scroll; the Train action; this week's quests; the bodyweight card. Everything is derived on the
-// server (lib/system/service.ts); this page shows it and sends quick-log requests. Quests, trials
-// and the log are on /quests, the System's settings on /settings.
+// a scroll; the Train action; this week's quests; the bodyweight card; today's check-in (§10a).
+// Everything is derived on the server (lib/system/service.ts); this page shows it and sends
+// quick-log and check-in requests. Quests, trials and the log are on /quests, the System's settings
+// on /settings.
 
 export default function HomePage() {
   const sys = useSystem();
@@ -33,6 +38,7 @@ export default function HomePage() {
       <DailyScroll id="daily" data={data} onLog={sys.quickLog} />
       <WeeklyQuests data={data} compact />
       <Bodyweight data={data} />
+      <CheckIn data={data} onConfirm={sys.checkIn} />
     </Page>
   );
 }
@@ -135,6 +141,43 @@ function Bodyweight({ data }: { data: Ready }) {
         <Icon name="chevron" size={16} />
       </Link>
     </section>
+  );
+}
+
+/**
+ * SPEC §10a: today's check-in, on days its trigger fired, with the button that confirms it (+10 XP
+ * that day); and, on a rest day after a workout, the mobility advice. Nothing on other days.
+ */
+function CheckIn({ data, onConfirm }: { data: Ready; onConfirm: (kind: CheckinKind) => Promise<string | null> }) {
+  const c = data.checkin;
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  if (!c && !data.mobility) return null;
+  const xp = RULES.checkins.xp;
+
+  async function confirm(kind: CheckinKind) {
+    setBusy(true);
+    setErr("");
+    const e = await onConfirm(kind);
+    setBusy(false);
+    if (e) setErr(e);
+    else playSound("quest");
+  }
+
+  return (
+    <Window title={c ? "Check-in" : "Advice"} gold={c?.confirmed}
+      meta={c ? (c.confirmed ? <span className="sys-chip sys-chip-ok">+{xp} XP</span> : CHECKIN_NAMES[c.kind]) : undefined}>
+      {c && <p className="sys-ci-msg"><Unbroken text={CHECKIN_MESSAGES[c.kind]} /></p>}
+      {c && !c.confirmed && (
+        <button type="button" className="sys-btn sys-btn-full" disabled={busy} onClick={() => void confirm(c.kind)}>
+          {busy ? "Confirming…" : <>Done <span className="sys-ci-xp">+{xp} XP</span></>}
+        </button>
+      )}
+      {c && !c.confirmed && <p className="sys-window-note">Honour system: confirm it today, once it&apos;s done.</p>}
+      {c?.confirmed && <p className="sys-window-note">Confirmed today.</p>}
+      {err && <p className="sys-error" role="alert">{err}</p>}
+      {data.mobility && <p className={c ? "sys-window-note" : "sys-ci-msg"}>{MOBILITY_ADVICE}</p>}
+    </Window>
   );
 }
 
