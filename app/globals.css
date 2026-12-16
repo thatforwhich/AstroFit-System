@@ -1280,6 +1280,48 @@ a.lift-name:hover { color: var(--arcane); }
 .sys-trial.is-locked .sys-trial-name { color: var(--text-subtle); text-shadow: none; }
 .sys-trial.is-locked .sys-trial-text { color: var(--text-subtle); }
 
+/* Milestones (R7, SPEC §12): a row of medallions per badge line. Earned ones are struck in ember
+   inside a ring of runes, the next one wears an arcane ring of how far it has come, the rest are plain. */
+.sys-ms { list-style: none; }
+.sys-ms-row { padding: 12px 0; border-bottom: 1px solid var(--border); }
+.sys-ms-row:first-child { padding-top: 0; }
+.sys-ms-row:last-child { border-bottom: 0; }
+.sys-ms-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.sys-ms-name { font-family: var(--font-serif), Georgia, serif; font-size: 15px; font-weight: 700; letter-spacing: 0.04em; }
+.sys-ms-count { font-size: 13px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.sys-ms-text { margin-top: 2px; font-size: 13px; line-height: 1.4; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.sys-ms-badges { list-style: none; display: flex; flex-wrap: wrap; gap: 12px 10px; margin-top: 12px; padding: 0 4px 6px; }
+.sys-ms-badge { position: relative; flex: none; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; }
+.sys-ms-face { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; line-height: 1; font-variant-numeric: tabular-nums; }
+.sys-ms-face b { font-size: 16px; font-weight: 800; letter-spacing: -0.01em; }
+.sys-ms-badge.is-long .sys-ms-face b { font-size: 13px; }
+.sys-ms-face small { margin-top: 2px; font-size: 11px; font-weight: 600; }
+.sys-ms-badge.is-locked { background: var(--surface-2); border: 1px solid var(--border-bright); color: var(--text-subtle); }
+.sys-ms-badge.is-next {
+  color: var(--text);
+  background: conic-gradient(var(--arcane) calc(var(--p, 0) * 1%), var(--surface-3) 0);
+  box-shadow: 0 0 14px -2px var(--arcane-glow);
+}
+.sys-ms-badge.is-next::before { content: ""; position: absolute; inset: 4px; border-radius: 50%; background: var(--surface); box-shadow: inset 0 0 0 1px var(--border-bright); }
+.sys-ms-badge.is-earned {
+  color: #2b1a04;
+  background: radial-gradient(circle at 50% 28%, #fff1c4 0%, var(--ember) 42%, #b06c14 100%);
+  box-shadow:
+    0 0 0 2px #071013, 0 0 18px 2px var(--ember-glow),
+    inset 0 2px 3px rgba(255, 255, 255, 0.55), inset 0 -5px 9px rgba(90, 45, 0, 0.5);
+}
+.sys-ms-badge.is-earned::before { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 1.5px dotted rgba(242, 181, 68, 0.6); }
+.sys-ms-badge.is-earned .sys-ms-face b { text-shadow: 0 1px 0 rgba(255, 244, 214, 0.55); }
+.sys-ms-badge.is-earned.is-new { animation: sys-ms-new 2.4s ease-in-out infinite; }
+.sys-ms-new {
+  position: absolute; z-index: 2; left: 50%; bottom: -9px; transform: translateX(-50%);
+  padding: 0 5px; border-radius: 4px; font-size: 11px; font-weight: 700; line-height: 16px; color: #2b1a04;
+  background: linear-gradient(180deg, #ffeab0, var(--ember) 55%, #c4841d); box-shadow: 0 0 0 1.5px #071013, 0 0 10px var(--ember-glow);
+}
+@keyframes sys-ms-new {
+  50% { box-shadow: 0 0 0 2px #071013, 0 0 30px 8px var(--ember-glow), inset 0 2px 3px rgba(255, 255, 255, 0.55), inset 0 -5px 9px rgba(90, 45, 0, 0.5); }
+}
+
 /* The log */
 .sys-ledger { list-style: none; margin: 0; padding: 0; }
 .sys-ledger li { display: grid; grid-template-columns: 54px minmax(0, 1fr) 56px; gap: 10px; align-items: baseline; padding: 9px 0; border-bottom: 1px solid var(--border); font-size: 14px; line-height: 1.4; }
@@ -1650,7 +1692,7 @@ a.list-row:hover { background: var(--surface-2); }
   .sys-flame svg, .sys-medal.is-flare, .sys-bar.is-full > span, .sys-bar-xp > span::before, .sys-bar-xp > span::after,
   .sys-scroll-sheet, .sys-scroll.is-threat .sys-scroll-sheet, .sys-seal-corner, .sys-popup-seal, .sys-popup-backdrop,
   .sys-popup-title, .sys-rays, .set-check.on, .wk-proj-val b, .set-xp b.is-new, .tally-line, .tally-total, .tally-lvl,
-  .tally-bar-new .sys-bar-xp > span { animation: none !important; }
+  .tally-bar-new .sys-bar-xp > span, .sys-ms-badge.is-earned.is-new { animation: none !important; }
   .set-spark { display: none; }
   *, *::before, *::after {
     animation-duration: 0.01ms !important; animation-iteration-count: 1 !important;

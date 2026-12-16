@@ -169,6 +169,8 @@ export function systemView(userId: number, opts: { offset?: number; now?: string
     week: result.week,
     trials: result.trials,
     stats: result.stats,
+    /** SPEC §12: every badge line, for the Milestones window on Quests. */
+    milestones: result.milestones,
     decay: result.decay,
     paused: result.paused,
     mapping: mappingView(c),

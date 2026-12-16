@@ -1,7 +1,7 @@
 // The System's rules: every number the engine uses. SPEC.md says what they mean.
 // Changing any value here means bumping RULES_VERSION so cached state is recomputed.
 
-export const RULES_VERSION = 5;
+export const RULES_VERSION = 6;
 
 export type Rank = "E" | "D" | "C" | "B" | "A" | "S";
 export const RANKS: readonly Rank[] = ["E", "D", "C", "B", "A", "S"];
@@ -100,6 +100,21 @@ export const WEEKLY_TARGET = { min: 1, max: 7, default: 4 };
 
 /** SPEC §10b: finished cardio blocks of at least `minMinutes` give `xpPerMinute`, at most `maxPerDay` a local day. */
 export const CARDIO = { minMinutes: 10, xpPerMinute: 1, maxPerDay: 45 };
+
+/**
+ * SPEC §12: milestones (badges), counted from the start date. Each list is the thresholds of one
+ * badge line, lowest first. `bulkKg` is the 7-day average's gain over the one at the start date.
+ * No XP until M6 decides; no badge may depend on a particular lift or a strength standard.
+ */
+export const MILESTONES = {
+  attendance: [10, 25, 50, 100, 250],
+  dailies: [10, 50, 100, 365],
+  sweeps: [1, 10, 25],
+  workingSets: [100, 500, 1000, 5000],
+  streaks: [7, 30, 100],
+  records: [10, 50, 100],
+  bulkKg: [2, 5, 10],
+};
 
 /**
  * SPEC §11: the bodyweight target, display only (no XP). The 7-day average is today and the 6 days
@@ -244,6 +259,7 @@ export const RULES = {
   weeklyTarget: WEEKLY_TARGET,
   cardio: CARDIO,
   bodyweight: BODYWEIGHT,
+  milestones: MILESTONES,
   wildcards: WILDCARDS,
   weekly: WEEKLY_XP,
   weeklyWeighIns: WEEKLY_WEIGH_INS,
