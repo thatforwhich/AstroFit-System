@@ -42,8 +42,8 @@ describe("rules: daily targets (SPEC §3)", () => {
 });
 
 describe("rules: spec v2 (SPEC §4, §5, §10b)", () => {
-  it("is rules version 6 (R7 added the milestones, SPEC §12)", () => {
-    expect(RULES_VERSION).toBe(6);
+  it("is rules version 7 (R7 added the milestones, SPEC §12; R8 the check-ins, §10a)", () => {
+    expect(RULES_VERSION).toBe(7);
   });
 
   it("workout quests and effort match SPEC §4", () => {

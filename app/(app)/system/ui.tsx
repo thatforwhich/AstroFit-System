@@ -9,6 +9,7 @@ import {
 } from "@/lib/system/display";
 import { DAILY_PARTS, RULES, STAT_NAMES, rankName, type DailyPart, type Rank, type StatName } from "@/lib/system/rules";
 import { questClearedScroll, scrollsFor, type ScrollSpec, type SealKind } from "@/lib/system/scrolls";
+import type { CheckinKind } from "@/lib/system/checkins";
 import type { systemView } from "@/lib/system/service";
 
 // The System's own pieces, shared by Home (/system), Quests (/quests) and the scrolls (Popups.tsx):
@@ -62,7 +63,18 @@ export function useSystem() {
 
   const scrollsDone = useCallback(() => { setCleared(null); reload(); }, [reload]);
 
-  return { data, error, reload, setData, quickLog, scrolls, scrollsDone };
+  /** Confirms today's check-in (SPEC §10a). Returns an error message or null. */
+  const checkIn = useCallback(async (kind: CheckinKind): Promise<string | null> => {
+    try {
+      setData(await api<View>("/api/system/checkin", { method: "POST", body: { kind } }));
+      return null;
+    } catch (e) {
+      reload();
+      return (e as Error).message;
+    }
+  }, [setData, reload]);
+
+  return { data, error, reload, setData, quickLog, checkIn, scrolls, scrollsDone };
 }
 
 // ── Frames ──────────────────────────────────────────────────────────────────

@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useMemo, useState } from "react";
 import { Bar, Medal } from "@/app/(app)/system/ui";
+import { FINISH_ADVICE } from "@/lib/system/checkinText";
 import { fmtCount, signedXp } from "@/lib/system/display";
 import type { Projection } from "@/lib/system/projection";
 import { levelSteps, tallyLines } from "@/lib/system/workoutView";
@@ -10,7 +11,8 @@ import { fetchProjection } from "./LiveStrip";
 
 // SPEC §14: the finish tally. Each quest counts into the level bar in turn, with a toll for each one
 // earned (a bigger one when the bar reaches a new level), then the total. The level-up scroll itself
-// shows on Home afterwards, as every System announcement does. Advice lines (SPEC §10a) join in R8.
+// shows on Home afterwards, as every System announcement does. After a counted workout, the total
+// is followed by the advice lines (SPEC §10a), which give no XP.
 
 const STEP_MS = 800;
 const reducedMotion = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -88,6 +90,11 @@ export function FinishTally({ sessionId }: { sessionId: number }) {
       {step >= end
         ? <div className="tally-total" role="status"><span className="tally-name">Total</span><b>{signedXp(p.total)} XP</b></div>
         : <button type="button" className="btn-secondary btn-sm tally-skip" onClick={() => setStep(end)}>Skip to the total</button>}
+      {step >= end && p.counts && (
+        <ul className="tally-advice" aria-label="Advice">
+          {FINISH_ADVICE.map(line => <li key={line}>{line}</li>)}
+        </ul>
+      )}
     </section>
   );
 }

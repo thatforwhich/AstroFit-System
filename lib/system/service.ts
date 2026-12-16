@@ -17,8 +17,9 @@ import { remaining } from "./notify";
 import { projectSession } from "./projection";
 import { loadSnapshot, type Snapshot } from "./snapshot";
 import type { BodyweightTarget } from "./bodyweight";
+import { isCheckinKind } from "./checkins";
 import {
-  ensureSystemTables, getConfig, markSeen, readCache, saveConfig, seenKeys, writeCache, type StoredConfig,
+  addCheckin, ensureSystemTables, getConfig, markSeen, readCache, readCheckins, saveConfig, seenKeys, writeCache, type StoredConfig,
 } from "./store";
 
 /** Name of the session the quick-log button creates or extends. */
@@ -62,8 +63,11 @@ export type Computed = { config: StoredConfig; snapshot: Snapshot; today: string
 /** Runs the engine for a user, or reuses the cache when nothing changed. Null when never set up. */
 export function compute(userId: number, now = nowIso()): Computed | null {
   ensureSystemTables(db);
-  const config = getConfig(db, userId);
-  if (!config) return null;
+  const stored = getConfig(db, userId);
+  if (!stored) return null;
+  // SPEC §2: the confirmed check-ins are the engine's other input. In the config, they reach every
+  // run (the workout screen's projection too) and the history stamp.
+  const config: StoredConfig = { ...stored, checkins: readCheckins(db, userId) };
   const tz = safeTz(config.tz);
   const today = localDay(now, tz);
   const snapshot = loadSnapshot(db, userId);
@@ -169,6 +173,9 @@ export function systemView(userId: number, opts: { offset?: number; now?: string
     week: result.week,
     trials: result.trials,
     stats: result.stats,
+    /** SPEC §10a: today's check-in (offered or confirmed), and whether today is a rest day after a workout. */
+    checkin: result.checkin,
+    mobility: result.mobility,
     /** SPEC §12: every badge line, for the Milestones window on Quests. */
     milestones: result.milestones,
     decay: result.decay,
@@ -380,4 +387,19 @@ export function quickLogDaily(user: UserRow, body: Record<string, unknown>, now 
   })();
 
   return { logged: amounts, ...systemView(user.id, { now }) };
+}
+
+/**
+ * POST /api/system/checkin { kind } (R8, SPEC §10a): confirms today's check-in, which gives its XP
+ * because it is confirmed that day. `kind` must be the one on offer, so a stale page can't confirm
+ * advice the System no longer gives. Confirming twice is harmless.
+ */
+export function confirmCheckin(userId: number, body: Record<string, unknown>, now = nowIso()) {
+  const c = compute(userId, now);
+  if (!c || !c.config.enabled) throw bad("The System is off");
+  if (!isCheckinKind(body.kind)) throw bad("Unknown check-in");
+  const offer = c.result.checkin;
+  if (!offer || offer.kind !== body.kind) throw bad("That isn't today's check-in");
+  if (!offer.confirmed) addCheckin(db, userId, { day: c.today, kind: offer.kind, at: now });
+  return systemView(userId, { now });
 }

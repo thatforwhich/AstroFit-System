@@ -3,6 +3,7 @@
 // R2: the weekly target in config, today's workout and the weekly shortfall in the view.
 // R4: the live view of a workout in progress and its finish tally.
 // R6: the bodyweight target in config, and the Progress screen's chart and history.
+// R8: confirmed check-ins in system_checkins, and confirming today's.
 import { createHash } from "crypto";
 import fs from "fs";
 import os from "os";
@@ -25,7 +26,7 @@ import { backupConfig } from "../../backup";
 import { makeBackup, restore } from "../../backupCore";
 import type { LedgerEntry } from "../engine";
 import { RULES, RULES_VERSION } from "../rules";
-import { compute, historyStamp, markPopupsSeen, OUTPUT_VERSION, POPUP_KINDS, popupsView, progressView, quickLogDaily, sessionView, systemView, updateConfig, DAILY_SESSION_NAME } from "../service";
+import { compute, confirmCheckin, historyStamp, markPopupsSeen, OUTPUT_VERSION, POPUP_KINDS, popupsView, progressView, quickLogDaily, sessionView, systemView, updateConfig, DAILY_SESSION_NAME } from "../service";
 import { scrollsFor } from "../scrolls";
 import { cleanOverrides, ensureSystemTables, getConfig, readCache, saveConfig, SCHEMA_SETTING, SYSTEM_SCHEMA_VERSION, writeCache } from "../store";
 import { addDays, localDay } from "../../tz";
@@ -77,7 +78,7 @@ describe("store", () => {
     ensureSystemTables(db);
     ensureSystemTables(db);
     const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map(t => t.name);
-    expect(tables).toEqual(expect.arrayContaining(["system_config", "system_cache", "system_seen"]));
+    expect(tables).toEqual(expect.arrayContaining(["system_config", "system_cache", "system_seen", "system_loadout_sets", "system_checkins"]));
     expect(tables).not.toContain("xp_events");
     expect(db.prepare("SELECT value FROM settings WHERE key = ?").get(SCHEMA_SETTING)).toEqual({ value: String(SYSTEM_SCHEMA_VERSION) });
     expect(db.pragma("user_version", { simple: true })).toBe(SCHEMA_VERSION);
@@ -86,8 +87,9 @@ describe("store", () => {
   it("drops a user's System rows when the user is deleted", () => {
     updateConfig(1, { enabled: true });
     markPopupsSeen(1, { keys: ["level:2"] });
+    db.prepare("INSERT INTO system_checkins (user_id, day, kind, at) VALUES (1, '2026-12-01', 'rest', '2026-12-01T09:00:00Z')").run();
     db.prepare("DELETE FROM users WHERE id = 1").run();
-    for (const t of ["system_config", "system_cache", "system_seen"]) {
+    for (const t of ["system_config", "system_cache", "system_seen", "system_checkins"]) {
       expect((db.prepare(`SELECT COUNT(*) n FROM ${t}`).get() as { n: number }).n).toBe(0);
     }
   });
@@ -611,5 +613,76 @@ describe("bodyweight target and Progress (R6, SPEC §11, §14)", () => {
     expect(p).toMatchObject({ today: "2026-12-17", enabled: false, bodyweight: { total: 1, target: null } });
     expect(p.history.map(h => [h.day, h.xp])).toEqual([["2026-12-17", null]]);
     expect(getConfig(db, 1)).toBeNull();
+  });
+});
+
+describe("check-ins (R8, SPEC §10a)", () => {
+  const checkinRows = () => db.prepare("SELECT user_id, day, kind FROM system_checkins ORDER BY day").all();
+
+  it("adds system_checkins (schema version 3) to a database whose System tables are at version 2, keeping their rows", () => {
+    ensureSystemTables(db);
+    updateConfig(1, { enabled: true, startDate: "2026-12-01" });
+    db.exec("DROP TABLE system_checkins");
+    db.prepare("UPDATE settings SET value = '2' WHERE key = ?").run(SCHEMA_SETTING);
+    ensureSystemTables(db);
+    expect(SYSTEM_SCHEMA_VERSION).toBe(3);
+    expect(db.prepare("SELECT value FROM settings WHERE key = ?").get(SCHEMA_SETTING)).toEqual({ value: "3" });
+    const cols = db.prepare("PRAGMA table_info(system_checkins)").all() as { name: string; pk: number }[];
+    expect(cols.map(c => c.name)).toEqual(["user_id", "day", "kind", "at"]);
+    expect(cols.filter(c => c.pk).map(c => c.name)).toEqual(["user_id", "day"]);
+    expect(getConfig(db, 1)).toMatchObject({ enabled: true, startDate: "2026-12-01" });
+    expect(() => db.prepare("INSERT INTO system_checkins (user_id, day, kind, at) VALUES (1, '2026-12-02', 'nap', 'x')").run()).toThrow();
+  });
+
+  it("confirms today's check-in once, for +10 XP that day, and shows it confirmed", () => {
+    const now = nowIso();
+    updateConfig(1, { enabled: true, startDate: addDays(today(), -5) }, now);
+    benched(`${today()}T00:10:00Z`); // a counted workout today: Stretch
+    const before = systemView(1, { now });
+    if (!before.configured) throw new Error("not configured");
+    expect(before.checkin).toEqual({ day: today(), kind: "stretch", confirmed: false });
+
+    const after = confirmCheckin(1, { kind: "stretch" }, now);
+    if (!after.configured) throw new Error("not configured");
+    expect(after.checkin).toEqual({ day: today(), kind: "stretch", confirmed: true });
+    expect(after.state.totalXp - before.state.totalXp).toBe(10);
+    expect(after.ledger.entries.find(e => e.kind === "checkin")).toMatchObject({ key: `checkin:${today()}`, xp: 10, reason: "Check-in: Stretch" });
+    expect(checkinRows()).toEqual([{ user_id: 1, day: today(), kind: "stretch" }]);
+
+    // Again: harmless, still one row and 10 XP.
+    expect(statusOf(() => confirmCheckin(1, { kind: "stretch" }, now))).toBe(200);
+    expect(checkinRows()).toHaveLength(1);
+    const again = systemView(1, { now });
+    if (!again.configured) throw new Error("not configured");
+    expect(again.state.totalXp).toBe(after.state.totalXp);
+  });
+
+  it("refuses anything but today's check-in, and refuses while the System is off", () => {
+    const now = nowIso();
+    expect(statusOf(() => confirmCheckin(1, { kind: "rest" }, now))).toBe(400); // never set up
+    updateConfig(1, { enabled: true, startDate: addDays(today(), -5) }, now);
+    expect(statusOf(() => confirmCheckin(1, { kind: "stretch" }, now))).toBe(400); // nothing on offer today
+    benched(`${today()}T00:10:00Z`);
+    expect(statusOf(() => confirmCheckin(1, { kind: "rest" }, now))).toBe(400); // not the one on offer
+    expect(statusOf(() => confirmCheckin(1, { kind: "nap" }, now))).toBe(400);
+    expect(statusOf(() => confirmCheckin(1, {}, now))).toBe(400);
+    expect(statusOf(() => confirmCheckin(2, { kind: "stretch" }, now))).toBe(400); // another user's workout
+    updateConfig(1, { enabled: false }, now);
+    expect(statusOf(() => confirmCheckin(1, { kind: "stretch" }, now))).toBe(400);
+    expect(checkinRows()).toEqual([]);
+  });
+
+  it("every engine run sees the confirmed check-ins: the workout screen doesn't count them as XP finishing adds", () => {
+    const now = nowIso();
+    updateConfig(1, { enabled: true, startDate: addDays(today(), -5) }, now);
+    benched(`${today()}T00:10:00Z`);
+    confirmCheckin(1, { kind: "stretch" }, now);
+    const sid = createSession(user(), { name: "Live", startedAt: now });
+    const b = Number(db.prepare("INSERT INTO blocks (session_id, kind, exercise_id) VALUES (?, 'lift', ?)").run(sid, builtin("Bench Press", "barbell")).lastInsertRowid);
+    for (let i = 0; i < 4; i++) db.prepare("INSERT INTO sets (block_id, position, weight_kg, reps, done, done_at) VALUES (?, ?, 62.5, 8, 1, ?)").run(b, i, now);
+    const live = sessionView(1, sid, now);
+    if (!live.configured) throw new Error("not configured");
+    expect(live.other.some(g => g.kind === "checkin")).toBe(false);
+    expect(live.before.totalXp).toBe(compute(1, now)!.result.state.totalXp);
   });
 });

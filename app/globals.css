@@ -1280,6 +1280,11 @@ a.lift-name:hover { color: var(--arcane); }
 .sys-trial.is-locked .sys-trial-name { color: var(--text-subtle); text-shadow: none; }
 .sys-trial.is-locked .sys-trial-text { color: var(--text-subtle); }
 
+/* Check-in (R8, SPEC §10a): the System's advice for the day on Home, with its button. */
+.sys-ci-msg { margin: 0 0 14px; font-size: 16px; line-height: 1.45; color: var(--text); }
+.sys-ci-msg:last-child { margin-bottom: 0; }
+.sys-ci-xp { color: #ffe7a8; font-variant-numeric: tabular-nums; }
+
 /* Milestones (R7, SPEC §12): a row of medallions per badge line. Earned ones are struck in ember
    inside a ring of runes, the next one wears an arcane ring of how far it has come, the rest are plain. */
 .sys-ms { list-style: none; }
@@ -1565,6 +1570,11 @@ a.lift-name:hover { color: var(--arcane); }
 .tally-bar-new .sys-bar-xp > span { animation: wk-bar-in 0.6s ease-out; }
 .tally-lvl { margin-top: 8px; animation: wk-pop 0.5s cubic-bezier(0.2, 1.6, 0.4, 1); }
 .tally-lines { margin-top: 12px; }
+/* Advice after a counted workout (R8, SPEC §10a): plain lines under the total. No XP. */
+.tally-advice { list-style: none; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+.tally-advice li { position: relative; padding-left: 18px; font-size: 14px; line-height: 1.45; color: var(--text-muted); }
+.tally-advice li + li { margin-top: 6px; }
+.tally-advice li::before { content: ""; position: absolute; left: 2px; top: 0.5em; width: 6px; height: 6px; transform: rotate(45deg); background: var(--arcane); }
 .tally-line {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-items: center;
   padding: 9px 0; border-bottom: 1px solid var(--border); animation: wk-line-in 0.35s ease-out both;

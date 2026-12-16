@@ -1,7 +1,7 @@
 // The System's rules: every number the engine uses. SPEC.md says what they mean.
 // Changing any value here means bumping RULES_VERSION so cached state is recomputed.
 
-export const RULES_VERSION = 6;
+export const RULES_VERSION = 7;
 
 export type Rank = "E" | "D" | "C" | "B" | "A" | "S";
 export const RANKS: readonly Rank[] = ["E", "D", "C", "B", "A", "S"];
@@ -100,6 +100,24 @@ export const WEEKLY_TARGET = { min: 1, max: 7, default: 4 };
 
 /** SPEC §10b: finished cardio blocks of at least `minMinutes` give `xpPerMinute`, at most `maxPerDay` a local day. */
 export const CARDIO = { minMinutes: 10, xpPerMinute: 1, maxPerDay: 45 };
+
+/**
+ * SPEC §10a: honour-system check-ins. One is offered on a day its trigger fires, at most `perWeek`
+ * a week (Monday–Sunday); confirming it that day gives `xp`.
+ * - Rest: the `restStreakDays` days before today all had a counted workout, or this week's Effort
+ *   XP before today is at least `restEffortFactor` × the weekly average of the `restEffortWeeks`
+ *   weeks before it (all of them on or after the start date).
+ * - Eat: a gain target is set and the trend over the last `eatTrendDays` days is below its rate.
+ * - Stretch: a counted workout today.
+ */
+export const CHECKINS = {
+  xp: 10,
+  perWeek: 3,
+  restStreakDays: 3,
+  restEffortFactor: 1.5,
+  restEffortWeeks: 4,
+  eatTrendDays: 14,
+};
 
 /**
  * SPEC §12: milestones (badges), counted from the start date. Each list is the thresholds of one
@@ -259,6 +277,7 @@ export const RULES = {
   weeklyTarget: WEEKLY_TARGET,
   cardio: CARDIO,
   bodyweight: BODYWEIGHT,
+  checkins: CHECKINS,
   milestones: MILESTONES,
   wildcards: WILDCARDS,
   weekly: WEEKLY_XP,

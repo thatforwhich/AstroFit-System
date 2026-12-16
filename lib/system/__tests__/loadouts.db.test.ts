@@ -96,8 +96,8 @@ describe("system_loadout_sets (SPEC §15)", () => {
     ensureSystemTables(db);
     expect(tables()).toEqual(expect.arrayContaining(["system_config", "system_cache", "system_seen", "system_loadout_sets"]));
     expect(tables()).not.toContain("xp_events");
-    expect(SYSTEM_SCHEMA_VERSION).toBe(2);
-    expect(db.prepare("SELECT value FROM settings WHERE key = ?").get(SCHEMA_SETTING)).toEqual({ value: "2" });
+    expect(SYSTEM_SCHEMA_VERSION).toBeGreaterThanOrEqual(2);
+    expect(db.prepare("SELECT value FROM settings WHERE key = ?").get(SCHEMA_SETTING)).toEqual({ value: String(SYSTEM_SCHEMA_VERSION) });
     expect(db.pragma("user_version", { simple: true })).toBe(SCHEMA_VERSION);
     const cols = (db.prepare("PRAGMA table_info(system_loadout_sets)").all() as { name: string; pk: number }[]);
     expect(cols.map(c => c.name)).toEqual(["routine_block_id", "position", "kind", "weight_kg", "reps"]);
@@ -111,7 +111,7 @@ describe("system_loadout_sets (SPEC §15)", () => {
     db.prepare("UPDATE settings SET value = '1' WHERE key = ?").run(SCHEMA_SETTING);
     ensureSystemTables(db);
     expect(tables()).toContain("system_loadout_sets");
-    expect(db.prepare("SELECT value FROM settings WHERE key = ?").get(SCHEMA_SETTING)).toEqual({ value: "2" });
+    expect(db.prepare("SELECT value FROM settings WHERE key = ?").get(SCHEMA_SETTING)).toEqual({ value: String(SYSTEM_SCHEMA_VERSION) });
     expect(getConfig(db, 1)).toMatchObject({ enabled: true, startDate: "2026-12-01" });
   });
 
