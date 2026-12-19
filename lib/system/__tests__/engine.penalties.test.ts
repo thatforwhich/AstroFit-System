@@ -15,13 +15,13 @@ const pause = (start: string, end: string, declaredOn = "2026-12-01") => ({ paus
 
 describe("penalty quest (SPEC §6.1)", () => {
   it("is the day's daily plus 50% of each target, rounded up", () => {
-    expect(penaltyTargets(RULES.dailyTargets.E)).toMatchObject({ pushup: 30, situp: 30, squat: 45, plank: 90 });
-    expect(penaltyTargets(RULES.dailyTargets.D)).toMatchObject({ pushup: 60, situp: 60, squat: 75, plank: 135 });
+    expect(penaltyTargets(RULES.dailyTargets.E)).toMatchObject({ pushup: 15, situp: 15, squat: 23, plank: 45 });
+    expect(penaltyTargets(RULES.dailyTargets.D)).toMatchObject({ pushup: 38, situp: 38, squat: 53, plank: 90 });
   });
 
   it("appears the day after a miss and is open until that day ends", () => {
     const r = runEngine(snap(daily("2026-12-01", 3)), cfg(), "2026-12-05");
-    expect(r.penalty).toMatchObject({ day: "2026-12-05", missedDay: "2026-12-04", status: "open", targets: { pushup: 30, squat: 45, plank: 90 } });
+    expect(r.penalty).toMatchObject({ day: "2026-12-05", missedDay: "2026-12-04", status: "open", targets: { pushup: 15, squat: 23, plank: 45 } });
     expect(entries(r, "penalty_cleared", "penalty_failed")).toEqual([]);
   });
 

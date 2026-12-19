@@ -26,11 +26,11 @@ describe("daily reminder at 20:00 local", () => {
   });
 
   it("lists what's left of the daily", () => {
-    const partial = runEngine(snap([...daily("2026-12-01", 4), session(at("2026-12-05"), [set(EX.pushup, 15, at("2026-12-05"))])]), cfg(), "2026-12-05");
-    expect(remaining(partial)).toEqual({ pushup: 5, situp: 20, squat: 30, plank: 60 });
+    const partial = runEngine(snap([...daily("2026-12-01", 4), session(at("2026-12-05"), [set(EX.pushup, 6, at("2026-12-05"))])]), cfg(), "2026-12-05");
+    expect(remaining(partial)).toEqual({ pushup: 4, situp: 10, squat: 15, plank: 30 });
     const [p] = questPushes(partial, "2026-12-05", "20:00");
     expect(p).toMatchObject({ title: "DAILY QUEST INCOMPLETE", url: "/system", tag: "system-reminder", ttlSeconds: RULES.push.ttl.reminder });
-    expect(p.body).toContain("5 push-ups, 20 sit-ups, 30 squats, 60s plank");
+    expect(p.body).toContain("4 push-ups, 10 sit-ups, 15 squats, 30s plank");
   });
 
   it("is sent once a day", () => {
@@ -74,7 +74,7 @@ describe("penalty quest at 00:05 local", () => {
     expect(quest(r, "2026-12-05", "00:05")).toEqual(["push:penalty:2026-12-05"]);
     const [p] = questPushes(r, "2026-12-05", "00:05");
     expect(p.title).toBe("PENALTY QUEST ISSUED");
-    expect(p.body).toContain("30 push-ups, 30 sit-ups, 45 squats, 90s plank");
+    expect(p.body).toContain("15 push-ups, 15 sit-ups, 23 squats, 45s plank");
     expect(p.body).toContain("150 XP");
   });
 
@@ -90,7 +90,7 @@ describe("penalty quest at 00:05 local", () => {
     const r2 = runEngine(s, cfg(), "2026-12-05");
     expect(r2.penalty?.status).toBe("open");
     expect(quest(r2, "2026-12-05", "20:00", new Set(["push:penalty:2026-12-05"]))).toEqual(["push:reminder:2026-12-05"]);
-    expect(remaining(r2)).toEqual({ pushup: 10, situp: 10, squat: 15, plank: 30 });
+    expect(remaining(r2)).toEqual({ pushup: 5, situp: 5, squat: 8, plank: 15 });
   });
 
   it("is not due once cleared, and never without a missed day", () => {

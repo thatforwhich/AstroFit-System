@@ -39,7 +39,8 @@ export function cardioBlock(minutes: number, distanceM: number | null = null): S
 
 /** Exactly the rank-E daily targets, all done at `at`. */
 export function eDaily(at: string): SnapshotSet[] {
-  return [set(EX.pushup, 20, at), set(EX.crunch, 20, at), set(EX.squat, 30, at), set(EX.plank, 60, at)];
+  const t = DAILY_TARGETS.E;
+  return [set(EX.pushup, t.pushup, at), set(EX.crunch, t.situp, at), set(EX.squat, t.squat, at), set(EX.plank, t.plank, at)];
 }
 
 /** A done weighted set. */

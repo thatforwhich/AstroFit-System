@@ -28,9 +28,17 @@ describe("rules: levels (SPEC §7)", () => {
 describe("rules: daily targets (SPEC §3)", () => {
   it("matches the spec table", () => {
     expect(RANKS.map(r => [DAILY_TARGETS[r].pushup, DAILY_TARGETS[r].situp, DAILY_TARGETS[r].squat, DAILY_TARGETS[r].plank])).toEqual([
-      [20, 20, 30, 60], [40, 40, 50, 90], [60, 60, 70, 120], [80, 80, 90, 150], [100, 100, 100, 180], [100, 100, 100, 180],
+      [10, 10, 15, 30], [25, 25, 35, 60], [45, 45, 55, 90], [65, 65, 75, 120], [85, 85, 90, 150], [100, 100, 100, 180],
     ]);
     expect(RANKS.filter(r => DAILY_TARGETS[r].weightedVariant)).toEqual(["S"]);
+  });
+
+  it("starts light at E and never drops from one rank to the next", () => {
+    for (let i = 1; i < RANKS.length; i++) {
+      const lo = DAILY_TARGETS[RANKS[i - 1]], hi = DAILY_TARGETS[RANKS[i]];
+      for (const p of ["pushup", "situp", "squat", "plank"] as const) expect(hi[p]).toBeGreaterThanOrEqual(lo[p]);
+    }
+    expect(DAILY_TARGETS.E.pushup).toBeLessThanOrEqual(10);
   });
 
   it("has the spec's XP values and a version", () => {
@@ -42,8 +50,8 @@ describe("rules: daily targets (SPEC §3)", () => {
 });
 
 describe("rules: spec v2 (SPEC §4, §5, §10b)", () => {
-  it("is rules version 7 (R7 added the milestones, SPEC §12; R8 the check-ins, §10a)", () => {
-    expect(RULES_VERSION).toBe(7);
+  it("is rules version 8 (R7 milestones §12, R8 check-ins §10a, then the lighter rank-scaled dailies §3)", () => {
+    expect(RULES_VERSION).toBe(8);
   });
 
   it("workout quests and effort match SPEC §4", () => {

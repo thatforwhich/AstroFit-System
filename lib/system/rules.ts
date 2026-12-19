@@ -1,7 +1,7 @@
 // The System's rules: every number the engine uses. SPEC.md says what they mean.
 // Changing any value here means bumping RULES_VERSION so cached state is recomputed.
 
-export const RULES_VERSION = 7;
+export const RULES_VERSION = 8;
 
 export type Rank = "E" | "D" | "C" | "B" | "A" | "S";
 export const RANKS: readonly Rank[] = ["E", "D", "C", "B", "A", "S"];
@@ -26,11 +26,11 @@ export type DailyTargets = Record<DailyPart, number> & {
 
 /** SPEC §3: daily quest targets by rank. Plank is in seconds. */
 export const DAILY_TARGETS: Record<Rank, DailyTargets> = {
-  E: { pushup: 20, situp: 20, squat: 30, plank: 60, weightedVariant: false },
-  D: { pushup: 40, situp: 40, squat: 50, plank: 90, weightedVariant: false },
-  C: { pushup: 60, situp: 60, squat: 70, plank: 120, weightedVariant: false },
-  B: { pushup: 80, situp: 80, squat: 90, plank: 150, weightedVariant: false },
-  A: { pushup: 100, situp: 100, squat: 100, plank: 180, weightedVariant: false },
+  E: { pushup: 10, situp: 10, squat: 15, plank: 30, weightedVariant: false },
+  D: { pushup: 25, situp: 25, squat: 35, plank: 60, weightedVariant: false },
+  C: { pushup: 45, situp: 45, squat: 55, plank: 90, weightedVariant: false },
+  B: { pushup: 65, situp: 65, squat: 75, plank: 120, weightedVariant: false },
+  A: { pushup: 85, situp: 85, squat: 90, plank: 150, weightedVariant: false },
   S: { pushup: 100, situp: 100, squat: 100, plank: 180, weightedVariant: true },
 };
 

@@ -50,12 +50,14 @@ Fixed bodyweight quest. Counted from **done, non-warm-up sets** of these exercis
 
 | Rank | Push Up | Crunch (or a custom "Sit Up") | Squat (bodyweight) | Plank |
 |---|---|---|---|---|
-| E | 20 | 20 | 30 | 60 s |
-| D | 40 | 40 | 50 | 90 s |
-| C | 60 | 60 | 70 | 120 s |
-| B | 80 | 80 | 90 | 150 s |
-| A | 100 | 100 | 100 | 180 s |
+| E | 10 | 10 | 15 | 30 s |
+| D | 25 | 25 | 35 | 60 s |
+| C | 45 | 45 | 55 | 90 s |
+| B | 65 | 65 | 75 | 120 s |
+| A | 85 | 85 | 90 | 150 s |
 | S | 100 | 100 | 100 | 180 s, plus one weighted variant of your choice |
+
+The ramp starts light so a new player can clear E every day, and climbs to the full 100/100/100/180 s at S (lowered 2026-12-19, `RULES_VERSION` 8; it was 20/20/30/60 s at E and reached 100 at A). The penalty quest (§6) adds 50% on top of these, rounded up.
 
 - Cleared when all four totals are met by 23:59 local time. Reward **100 XP**.
 - Optional bonus: a weigh-in that day (`body_entries` row) gives **+10 XP**.

@@ -121,7 +121,7 @@ describe("ranks (SPEC §8)", () => {
     const r2 = runEngine(snap(daily("2026-12-01", 14)), cfg(), "2026-12-15", big);
     expect(entries(r2, "trial_cleared", "rank_up")).toEqual(["trial_cleared:2026-12-14:D", "rank_up:2026-12-14:D"]);
     expect(r2.trials.map(t => `${t.rank}:${t.status}`)).toEqual(["D:cleared", "C:open", "B:locked", "A:locked", "S:locked"]);
-    expect(r2.today).toMatchObject({ rank: "D", targets: { pushup: 40, situp: 40, squat: 50, plank: 90 } });
+    expect(r2.today).toMatchObject({ rank: "D", targets: { pushup: 25, situp: 25, squat: 35, plank: 60 } });
   });
 
   it("a trial met before its level clears on the day the level arrives", () => {

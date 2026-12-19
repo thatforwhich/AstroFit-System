@@ -410,7 +410,7 @@ describe("quick log (SPEC §3)", () => {
   it("creates a finished Daily Quest session with what's left, clearing the daily", () => {
     updateConfig(1, { enabled: true });
     const r = quickLogDaily(user(), {});
-    expect(r.logged).toEqual({ pushup: 20, situp: 20, squat: 30, plank: 60 });
+    expect(r.logged).toEqual({ pushup: 10, situp: 10, squat: 15, plank: 30 });
     expect(r.configured && r.daily.status).toBe("cleared");
     expect(r.configured && r.state.totalXp).toBe(100);
     const sessions = db.prepare("SELECT name, ended_at FROM sessions WHERE user_id = 1").all() as { name: string; ended_at: string | null }[];
@@ -423,13 +423,13 @@ describe("quick log (SPEC §3)", () => {
 
   it("extends today's Daily Quest session instead of making another, adding sets to its blocks", () => {
     updateConfig(1, { enabled: true });
-    quickLogDaily(user(), { pushup: 10, situp: 0, squat: 0, plank: 0 });
+    quickLogDaily(user(), { pushup: 4, situp: 0, squat: 0, plank: 0 });
     const r = quickLogDaily(user(), { situp: 0, squat: 0, plank: 0 });
-    expect(r.logged.pushup).toBe(10);
+    expect(r.logged.pushup).toBe(6);
     expect((db.prepare("SELECT COUNT(*) n FROM sessions").get() as { n: number }).n).toBe(1);
     const sets = db.prepare(`SELECT b.exercise_id, st.reps, st.done FROM sets st JOIN blocks b ON b.id = st.block_id`).all();
-    expect(sets).toEqual([{ exercise_id: builtin("Push Up"), reps: 10, done: 1 }, { exercise_id: builtin("Push Up"), reps: 10, done: 1 }]);
-    expect(r.configured && r.daily.totals.pushup).toBe(20);
+    expect(sets).toEqual([{ exercise_id: builtin("Push Up"), reps: 4, done: 1 }, { exercise_id: builtin("Push Up"), reps: 6, done: 1 }]);
+    expect(r.configured && r.daily.totals.pushup).toBe(10);
   });
 
   it("works while another workout is in progress, and keeps only one seeded set per new block", () => {
@@ -448,7 +448,7 @@ describe("quick log (SPEC §3)", () => {
     const t = today();
     updateConfig(1, { enabled: true, startDate: addDays(t, -1) });
     const r = quickLogDaily(user(), {});
-    expect(r.logged).toEqual({ pushup: 30, situp: 30, squat: 45, plank: 90 });
+    expect(r.logged).toEqual({ pushup: 15, situp: 15, squat: 23, plank: 45 });
     expect(r.configured && r.penalty?.status).toBe("cleared");
   });
 
