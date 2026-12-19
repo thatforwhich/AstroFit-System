@@ -1,6 +1,6 @@
 // Synthetic histories for engine tests. No real data.
 import type { Snapshot, SnapshotCardio, SnapshotExercise, SnapshotRoutine, SnapshotSession, SnapshotSet, SetKind } from "../snapshot";
-import { DAILY_TARGETS, type Rank } from "../rules";
+import { DAILY_TARGETS, dailyTargetsFor, type Rank } from "../rules";
 import type { SystemConfig } from "../engine";
 
 export const EX = { pushup: 1, crunch: 2, squat: 3, plank: 4, bench: 5, barbellSquat: 6, row: 7, ohp: 8, deadlift: 9, sitUp: 100, otherUsersSitUp: 101 } as const;
@@ -41,6 +41,11 @@ export function cardioBlock(minutes: number, distanceM: number | null = null): S
 export function eDaily(at: string): SnapshotSet[] {
   const t = DAILY_TARGETS.E;
   return [set(EX.pushup, t.pushup, at), set(EX.crunch, t.situp, at), set(EX.squat, t.squat, at), set(EX.plank, t.plank, at)];
+}
+
+/** The most rank E's daily can ask (at level 10 and up, before the Iron trial): clears E at any level. */
+export function eDailyFull(at: string): SnapshotSet[] {
+  return rankDaily(at, "E");
 }
 
 /** A done weighted set. */
@@ -88,15 +93,18 @@ export function cfg(over: Partial<SystemConfig> = {}): SystemConfig {
   return { enabled: true, startDate: "2026-12-01", tz: "UTC", ...over };
 }
 
-/** The daily targets of `rank` (times `factor`, rounded up), all done at `at`. */
+/**
+ * The most `rank`'s daily can ask (its targets once the level reaches the next rank's row), times
+ * `factor`, rounded up, all done at `at`. Clears that rank's daily at any level.
+ */
 export function rankDaily(at: string, rank: Rank, factor = 1): SnapshotSet[] {
-  const t = DAILY_TARGETS[rank];
+  const t = dailyTargetsFor(Infinity, rank);
   const n = (v: number) => Math.ceil(v * factor);
   return [set(EX.pushup, n(t.pushup), at), set(EX.crunch, n(t.situp), at), set(EX.squat, n(t.squat), at), set(EX.plank, n(t.plank), at)];
 }
 
 /** One session per day for `n` days from `from`, each holding `sets(at)` at `hourUtc`. */
-export function daily(from: string, n: number, sets: (at: string) => SnapshotSet[] = eDaily, hourUtc = 10): SnapshotSession[] {
+export function daily(from: string, n: number, sets: (at: string) => SnapshotSet[] = eDailyFull, hourUtc = 10): SnapshotSession[] {
   return Array.from({ length: n }, (_, i) => {
     const d = new Date(`${from}T00:00:00Z`);
     d.setUTCDate(d.getUTCDate() + i);

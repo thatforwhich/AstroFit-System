@@ -24,15 +24,21 @@ export type DailyTargets = Record<DailyPart, number> & {
   weightedVariant: boolean;
 };
 
-/** SPEC §3: daily quest targets by rank. Plank is in seconds. */
+/**
+ * SPEC §3: the daily quest at the level each rank starts at (RANK_LEVELS; E at level 1). Plank is in
+ * seconds. Between two of these the targets climb in a straight line with level (dailyTargetsFor).
+ */
 export const DAILY_TARGETS: Record<Rank, DailyTargets> = {
   E: { pushup: 10, situp: 10, squat: 15, plank: 30, weightedVariant: false },
-  D: { pushup: 25, situp: 25, squat: 35, plank: 60, weightedVariant: false },
-  C: { pushup: 45, situp: 45, squat: 55, plank: 90, weightedVariant: false },
-  B: { pushup: 65, situp: 65, squat: 75, plank: 120, weightedVariant: false },
-  A: { pushup: 85, situp: 85, squat: 90, plank: 150, weightedVariant: false },
-  S: { pushup: 100, situp: 100, squat: 100, plank: 180, weightedVariant: true },
+  D: { pushup: 15, situp: 15, squat: 25, plank: 60, weightedVariant: false },
+  C: { pushup: 25, situp: 25, squat: 35, plank: 75, weightedVariant: false },
+  B: { pushup: 40, situp: 40, squat: 55, plank: 90, weightedVariant: false },
+  A: { pushup: 55, situp: 55, squat: 75, plank: 120, weightedVariant: false },
+  S: { pushup: 75, situp: 75, squat: 100, plank: 150, weightedVariant: true },
 };
+
+/** SPEC §3: daily targets round to the nearest step: reps to 5, plank to 15 s. */
+export const DAILY_STEP: Record<DailyPart, number> = { pushup: 5, situp: 5, squat: 5, plank: 15 };
 
 /** SPEC §3: XP for clearing the daily quest. */
 export const DAILY_CLEAR_XP = 100;
@@ -269,6 +275,7 @@ export const PUSH = {
 export const RULES = {
   version: RULES_VERSION,
   dailyTargets: DAILY_TARGETS,
+  dailyStep: DAILY_STEP,
   dailyClearXp: DAILY_CLEAR_XP,
   weighInXp: WEIGH_IN_XP,
   dailyDefaults: DAILY_DEFAULT_EXERCISES,
@@ -294,3 +301,27 @@ export const RULES = {
   push: PUSH,
 };
 export type Rules = typeof RULES;
+
+/**
+ * SPEC §3: the daily quest for a day that starts at `level` and `rank`. Targets climb in a straight
+ * line between the rank rows of DAILY_TARGETS, but never past the row of the next rank: until its
+ * trial is cleared (or after a decay tier) the targets wait there. Rounded to DAILY_STEP.
+ */
+export function dailyTargetsFor(level: number, rank: Rank, rules: Rules = RULES): DailyTargets {
+  const at = (i: number) => rules.rankLevels[RANKS[i]];
+  const top = Math.min(RANKS.indexOf(rank) + 1, RANKS.length - 1); // the row the targets wait at
+  const lv = Math.max(at(0), Math.min(level, at(top)));
+  let j = 0;
+  while (j < top && at(j + 1) <= lv) j++;
+  const lo = rules.dailyTargets[RANKS[j]];
+  const out: DailyTargets = { ...lo, weightedVariant: rules.dailyTargets[rank].weightedVariant };
+  if (j < top) {
+    const hi = rules.dailyTargets[RANKS[j + 1]];
+    const f = (lv - at(j)) / (at(j + 1) - at(j));
+    for (const p of DAILY_PARTS) {
+      const step = rules.dailyStep[p];
+      out[p] = Math.floor((lo[p] + (hi[p] - lo[p]) * f) / step + 0.5) * step;
+    }
+  }
+  return out;
+}

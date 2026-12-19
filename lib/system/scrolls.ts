@@ -6,7 +6,7 @@
 import { addDays } from "../tz";
 import { dayText, fmtCount, signedXp, targetsText } from "./display";
 import type { LedgerEntry, LedgerKind } from "./engine";
-import { RULES, rankName, type Rank, type Rules } from "./rules";
+import { RULES, dailyTargetsFor, rankName, type Rank, type Rules } from "./rules";
 
 /** Ember gold for rewards, blood red for penalties and warnings, arcane verdigris for rank changes. */
 export type SealKind = "ember" | "blood" | "arcane";
@@ -114,7 +114,7 @@ function scrollFor(e: LedgerEntry, with_: LedgerEntry[], ctx: ScrollContext, rul
       const lead = with_.some(w => w.kind === "trial_cleared") ? `${name} trial cleared. ` : with_.some(w => w.kind === "comeback") ? "Comeback complete. " : "";
       const when = e.day >= ctx.today ? "from tomorrow" : "now";
       return {
-        ...base, headline: "Rank up", message: `${lead}Rank: ${name}.`, meta: `Daily quest ${when}: ${targetsText(rank, rules)}.`,
+        ...base, headline: "Rank up", message: `${lead}Rank: ${name}.`, meta: `Daily quest ${when}: ${targetsText(dailyTargetsFor(ctx.level, rank, rules))}.`,
         rays: "arcane", emblem: shield(rank), sound: "levelUp",
       };
     }

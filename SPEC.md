@@ -46,19 +46,22 @@ Why: imports and edited sessions count automatically, nothing is ever double-awa
 Days before the start date never give XP or penalties. They only feed stats (rolling windows), reference e1RMs and "beat last time" comparisons, so importing old Strong history doesn't hand out free levels.
 
 ## 3. Daily quest (every day)
-Fixed bodyweight quest. Counted from **done, non-warm-up sets** of these exercises in **any** session that local day:
+Fixed bodyweight quest. Counted from **done, non-warm-up sets** of these exercises in **any** session that local day.
 
-| Rank | Push Up | Crunch (or a custom "Sit Up") | Squat (bodyweight) | Plank |
+Targets grow with **level**, and **rank** decides how far they may go. Each rank has a row at the level that unlocks it (§8); between two rows every target climbs in a straight line with level, rounded to the nearest 5 reps and 15 s of plank:
+
+| Rank (level) | Push Up | Crunch (or a custom "Sit Up") | Squat (bodyweight) | Plank |
 |---|---|---|---|---|
-| E | 10 | 10 | 15 | 30 s |
-| D | 25 | 25 | 35 | 60 s |
-| C | 45 | 45 | 55 | 90 s |
-| B | 65 | 65 | 75 | 120 s |
-| A | 85 | 85 | 90 | 150 s |
-| S | 100 | 100 | 100 | 180 s, plus one weighted variant of your choice |
+| E Ash (1) | 10 | 10 | 15 | 30 s |
+| D Iron (10) | 15 | 15 | 25 | 60 s |
+| C Steel (25) | 25 | 25 | 35 | 75 s |
+| B Silver (45) | 40 | 40 | 55 | 90 s |
+| A Gold (70) | 55 | 55 | 75 | 120 s |
+| S Obsidian (100) | 75 | 75 | 100 | 150 s, plus one weighted variant of your choice |
 
-The ramp starts light so a new player can clear E every day, and climbs to the full 100/100/100/180 s at S (lowered 2026-12-19, `RULES_VERSION` 8; it was 20/20/30/60 s at E and reached 100 at A). The penalty quest (§6) adds 50% on top of these, rounded up.
-
+- **Rank holds it back:** the targets never pass the next rank's row. Past level 10 without the Iron trial, the daily stays at Iron's row until the trial is cleared, so a rank-up never makes the daily jump. After a decay tier (§6.4) the lower rank's limit applies, so the daily drops with it. At S it stops at S's row.
+- Each day uses the level and rank it starts with. Example: level 5 at E is 10 / 10 / 20 / 45 s; level 35 at C is 35 / 35 / 45 / 90 s.
+- Changed 2026-12-19 (`RULES_VERSION` 8): before, the targets were fixed per rank, from 20 / 20 / 30 / 60 s at E to 100 / 100 / 100 / 180 s at A and S.
 - Cleared when all four totals are met by 23:59 local time. Reward **100 XP**.
 - Optional bonus: a weigh-in that day (`body_entries` row) gives **+10 XP**.
 - The exercise mapping is config (by exercise id), so a renamed or custom exercise still counts. It is also the answer to joint trouble: map a part to a gentler variant (for example incline push-ups) and it counts in full.

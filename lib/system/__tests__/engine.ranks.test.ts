@@ -116,12 +116,14 @@ describe("ranks (SPEC §8)", () => {
     expect(r.state.level).toBeGreaterThanOrEqual(25);
     expect(r.state.rank).toBe("E");
     expect(r.trials.map(t => `${t.rank}:${t.status}`)).toEqual(["D:open", "C:locked", "B:locked", "A:locked", "S:locked"]);
+    // SPEC §3: past level 10 without the Iron trial, the daily waits at Iron's row.
+    expect(r.today.targets).toEqual(RULES.dailyTargets.D);
 
     // A 14-day streak clears the D trial; C's level is reached too, so its trial opens.
     const r2 = runEngine(snap(daily("2026-12-01", 14)), cfg(), "2026-12-15", big);
     expect(entries(r2, "trial_cleared", "rank_up")).toEqual(["trial_cleared:2026-12-14:D", "rank_up:2026-12-14:D"]);
     expect(r2.trials.map(t => `${t.rank}:${t.status}`)).toEqual(["D:cleared", "C:open", "B:locked", "A:locked", "S:locked"]);
-    expect(r2.today).toMatchObject({ rank: "D", targets: { pushup: 25, situp: 25, squat: 35, plank: 60 } });
+    expect(r2.today).toMatchObject({ rank: "D", targets: { pushup: 25, situp: 25, squat: 35, plank: 75 } }); // waits at Steel's row
   });
 
   it("a trial met before its level clears on the day the level arrives", () => {

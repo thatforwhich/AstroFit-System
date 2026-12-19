@@ -53,14 +53,14 @@ describe("scrolls for unseen events", () => {
     expect(list[0]).toMatchObject({
       headline: "Rank up", message: "Steel trial cleared. Rank: Steel.", seal: "arcane", rays: "arcane",
       emblem: { kind: "rank", rank: "C", name: "Steel" }, sound: "levelUp",
-      meta: "Daily quest from tomorrow: 45 push-ups, 45 sit-ups, 55 squats and 90 s of plank.",
+      meta: "Daily quest from tomorrow: 25 push-ups, 25 sit-ups, 35 squats and 75 s of plank.",
     });
     expect(list[0].keys).toEqual(["rank_up:2026-12-15C", "trial_cleared:2026-12-15C"]);
   });
 
   it("a rank-up seen days later says the new daily applies now", () => {
     const [s] = scrollsFor([e("rank_up", "2026-12-12", { rank: "D" })], ctx);
-    expect(s).toMatchObject({ message: "Rank: Iron.", meta: "Daily quest now: 25 push-ups, 25 sit-ups, 35 squats and 60 s of plank." });
+    expect(s).toMatchObject({ message: "Rank: Iron.", meta: "Daily quest now: 25 push-ups, 25 sit-ups, 35 squats and 75 s of plank." });
   });
 
   it("a Comeback shows with the rank it brings back", () => {

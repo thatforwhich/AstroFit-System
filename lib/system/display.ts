@@ -5,7 +5,7 @@
 
 import { addDays } from "../tz";
 import type { DailyDay, DailyTotals, DecayStatus, PenaltyQuest, TrialStatus } from "./engine";
-import { DAILY_PARTS, RULES, rankName, xpForLevel, type DailyPart, type Rank, type Rules, type Wildcard } from "./rules";
+import { DAILY_PARTS, RULES, rankName, xpForLevel, type DailyPart, type DailyTargets, type Rank, type Rules, type Wildcard } from "./rules";
 import { WEEKLY_NAMES, type WeekStatus, type WeeklyQuest } from "./weekly";
 
 // ── Numbers ─────────────────────────────────────────────────────────────────
@@ -116,9 +116,8 @@ export function leftText(left: Record<DailyPart, number>): string {
   return joinAnd(DAILY_PARTS.filter(p => left[p] > 0).map(p => LEFT_TEXT[p](left[p])));
 }
 
-/** A day's targets in words: "40 push-ups, 40 sit-ups, 50 squats and 90 s of plank". */
-export function targetsText(rank: Rank, rules: Rules = RULES): string {
-  const t = rules.dailyTargets[rank];
+/** A day's targets in words: "25 push-ups, 25 sit-ups, 35 squats and 75 s of plank". */
+export function targetsText(t: DailyTargets): string {
   const parts = DAILY_PARTS.map(p => LEFT_TEXT[p](t[p]));
   if (t.weightedVariant) parts.push("one weighted set");
   return joinAnd(parts);

@@ -14,7 +14,7 @@ import { weighInsOf, type BodyweightTarget } from "./bodyweight";
 import { checkinDays, checkinEvents, mobilityToday, type CheckinDay, type ConfirmedCheckin } from "./checkins";
 import { finishedInOrder, liftHistory } from "./lifts";
 import { milestonesOf, type MilestoneProgress } from "./milestones";
-import { DAILY_PARTS, RANKS, RULES, levelForXp, rankName, streakBonusXp, xpForLevel, type DailyPart, type DailyTargets, type Rank, type Rules } from "./rules";
+import { DAILY_PARTS, RANKS, RULES, dailyTargetsFor, levelForXp, rankName, streakBonusXp, xpForLevel, type DailyPart, type DailyTargets, type Rank, type Rules } from "./rules";
 import type { Snapshot, SnapshotExercise } from "./snapshot";
 import { patternMap, statsCalculator, type Stats, type StatsProgress } from "./stats";
 import { attendanceByWeek, rankForLevel, trialMet, trialText, type TrialContext, type TrialRank } from "./trials";
@@ -319,7 +319,7 @@ export function runEngine(snapshot: Snapshot, config: SystemConfig, today: strin
   const recordDays = new Set<string>();
   for (const [day, d] of days) if (d.records.length > 0 && day >= config.startDate && day <= today && !paused.has(day)) recordDays.add(day);
 
-  const progress: StatsProgress = { dailyCleared: new Set(), paused, rankOn: new Map() };
+  const progress: StatsProgress = { dailyCleared: new Set(), paused, rankOn: new Map(), targetsOn: new Map() };
   const statsAt = statsCalculator({ snapshot, tz, startDate: config.startDate, counted, target, totalsByDay, dailyExercises, history, rules });
 
   const ledger: LedgerEntry[] = [];
@@ -398,7 +398,8 @@ export function runEngine(snapshot: Snapshot, config: SystemConfig, today: strin
     for (let day = config.startDate; day <= today; day = addDays(day, 1)) {
       const startRank = rank;
       progress.rankOn.set(day, startRank);
-      const targets = rules.dailyTargets[startRank];
+      const targets = dailyTargetsFor(level, startRank, rules);
+      progress.targetsOn.set(day, targets);
       const isPaused = paused.has(day);
       const over = day < today;
       let penaltyOpen = false;
@@ -553,7 +554,7 @@ export function runEngine(snapshot: Snapshot, config: SystemConfig, today: strin
   const todayDaily: DailyDay = {
     day: today,
     rank: todayRank,
-    targets: { ...rules.dailyTargets[todayRank] },
+    targets: { ...(progress.targetsOn.get(today) ?? dailyTargetsFor(1, todayRank, rules)) },
     totals: { ...(totalsByDay.get(today) ?? ZERO) },
     status: !config.enabled ? "disabled" : today < config.startDate ? "not_started"
       : paused.has(today) ? "paused" : progress.dailyCleared.has(today) ? "cleared" : "open",
