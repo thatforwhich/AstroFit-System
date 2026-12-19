@@ -12,14 +12,14 @@ describe("daily quest: clearing (SPEC §3)", () => {
     expect(r.ledger[0].key).toBe("daily:2026-12-01");
     expect(r.state.totalXp).toBe(100);
     expect(r.today.status).toBe("cleared");
-    expect(r.today.totals).toEqual({ pushup: 20, situp: 20, squat: 30, plank: 60 });
+    expect(r.today.totals).toEqual({ pushup: 10, situp: 10, squat: 15, plank: 30 });
   });
 
   it.each([
-    ["pushup", EX.pushup, 19],
-    ["situp", EX.crunch, 19],
-    ["squat", EX.squat, 29],
-    ["plank", EX.plank, 59],
+    ["pushup", EX.pushup, 9],
+    ["situp", EX.crunch, 9],
+    ["squat", EX.squat, 14],
+    ["plank", EX.plank, 29],
   ])("is not cleared when %s falls one short", (_part, exId, amount) => {
     const sets = eDaily("2026-12-01T10:30:00Z").map(s => (s.exerciseId === exId ? set(exId, amount, s.doneAt) : s));
     const r = runEngine(snap([session("2026-12-01T10:00:00Z", sets)]), cfg(), "2026-12-01");
@@ -39,12 +39,12 @@ describe("daily quest: clearing (SPEC §3)", () => {
     const at = "2026-12-01T10:30:00Z";
     const sets = [
       ...eDaily(at).filter(s => s.exerciseId !== EX.pushup),
-      set(EX.pushup, 10, at), set(EX.pushup, 10, at, "warmup"),
+      set(EX.pushup, 5, at), set(EX.pushup, 10, at, "warmup"),
       set(EX.bench, 50, at), set(EX.barbellSquat, 50, at),
     ];
     const r = runEngine(snap([session("2026-12-01T10:00:00Z", sets)]), cfg(), "2026-12-01");
-    expect(r.today.totals.pushup).toBe(10);
-    expect(r.today.totals.squat).toBe(30);
+    expect(r.today.totals.pushup).toBe(5);
+    expect(r.today.totals.squat).toBe(15);
     expect(r.today.status).toBe("open");
   });
 

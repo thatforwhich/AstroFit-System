@@ -73,17 +73,17 @@ describe("daily quest words (SPEC §3)", () => {
   });
 
   it("states a rank's targets, with the weighted set at the top rank", () => {
-    expect(targetsText("D")).toBe("40 push-ups, 40 sit-ups, 50 squats and 90 s of plank");
-    expect(targetsText("S")).toBe("100 push-ups, 100 sit-ups, 100 squats, 180 s of plank and one weighted set");
+    expect(targetsText(RULES.dailyTargets.D)).toBe("15 push-ups, 15 sit-ups, 25 squats and 60 s of plank");
+    expect(targetsText(RULES.dailyTargets.S)).toBe("75 push-ups, 75 sit-ups, 100 squats, 150 s of plank and one weighted set");
   });
 
   it("builds one row per part with its progress", () => {
-    const rows = partRows(RULES.dailyTargets.D, totals(40, 25, 60, 0));
+    const rows = partRows(RULES.dailyTargets.D, totals(15, 9, 60, 0));
     expect(rows.map(r => [r.label, r.text, r.pct, r.full])).toEqual([
-      ["Push-ups", "40 / 40", 100, true],
-      ["Sit-ups", "25 / 40", 62.5, false],
-      ["Squats", "60 / 50", 100, true],
-      ["Plank", "0 / 90 s", 0, false],
+      ["Push-ups", "15 / 15", 100, true],
+      ["Sit-ups", "9 / 15", 60, false],
+      ["Squats", "60 / 25", 100, true],
+      ["Plank", "0 / 60 s", 0, false],
     ]);
   });
 });
@@ -97,11 +97,11 @@ describe("today's quest scroll", () => {
   };
 
   it("open: parts done, what's left and the reward", () => {
-    const t = totals(40, 25, 50, 0);
+    const t = totals(15, 9, 25, 0);
     const v = dailyScroll({ daily: day("open", t), penalty: null, quickLog: left(t), streak: 3 });
     expect(v).toMatchObject({
       kind: "daily", title: "Daily quest", state: "2 of 4", cleared: false, threat: false, canLog: true,
-      foot: "15 sit-ups and 90 s of plank left. Clear it for +100 XP.",
+      foot: "6 sit-ups and 60 s of plank left. Clear it for +100 XP.",
     });
   });
 

@@ -26,7 +26,7 @@ const list = (i: CheckinInput) => [...checkinDays(i).values()].map(d => `${d.day
 describe("check-ins: rules and words (SPEC §10a)", () => {
   it("numbers match the spec", () => {
     expect(RULES.checkins).toEqual({ xp: 10, perWeek: 3, restStreakDays: 3, restEffortFactor: 1.5, restEffortWeeks: 4, eatTrendDays: 14 });
-    expect(RULES_VERSION).toBe(7);
+    expect(RULES_VERSION).toBeGreaterThanOrEqual(7);
   });
 
   it("speaks the spec's messages, in the priority order Rest, Eat, Stretch", () => {

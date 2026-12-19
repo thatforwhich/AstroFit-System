@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { dailyTotalsByDay, resolveDailyMapping, runEngine } from "../engine";
 import { liftHistory } from "../lifts";
-import { DAILY_PARTS, RULES, type Rank } from "../rules";
+import { DAILY_PARTS, RULES, type DailyTargets, type Rank } from "../rules";
 import type { Snapshot } from "../snapshot";
 import { statsCalculator, statsSum, type StatsProgress } from "../stats";
 import { addDays } from "../../tz";
@@ -29,7 +29,7 @@ function calc(s: Snapshot, o: Opts = {}) {
     totalsByDay: dailyTotalsByDay(s, mapping, "UTC"), dailyExercises: new Set(DAILY_PARTS.flatMap(p => mapping[p])),
     history: liftHistory(s), rules: RULES,
   });
-  return fn(DAY, { dailyCleared: new Set(), paused: new Set(), rankOn: new Map<string, Rank>(), ...o.progress });
+  return fn(DAY, { dailyCleared: new Set(), paused: new Set(), rankOn: new Map<string, Rank>(), targetsOn: new Map<string, DailyTargets>(), ...o.progress });
 }
 
 describe("STR", () => {
@@ -147,9 +147,9 @@ describe("END", () => {
     });
     expect(calc(snap(weeks)).END).toBe(50);
     expect(calc(snap([...weeks, ...daily(addDays(DAY, -55), 56)])).END).toBe(100);
-    // E-sized dailies fall short of rank D targets: each day is judged against its own rank.
-    const rankOn = new Map<string, Rank>(Array.from({ length: 56 }, (_, i) => [addDays(DAY, -i), "D"]));
-    expect(calc(snap(daily(addDays(DAY, -55), 56)), { progress: { rankOn } }).END).toBeLessThan(50);
+    // E-sized dailies fall short of rank D targets: each day is judged against its own targets.
+    const targetsOn = new Map<string, DailyTargets>(Array.from({ length: 56 }, (_, i) => [addDays(DAY, -i), RULES.dailyTargets.D]));
+    expect(calc(snap(daily(addDays(DAY, -55), 56)), { progress: { targetsOn } }).END).toBeLessThan(75);
   });
 });
 

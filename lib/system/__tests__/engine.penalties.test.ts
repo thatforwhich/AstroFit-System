@@ -3,25 +3,25 @@
 import { describe, expect, it } from "vitest";
 import { penaltyTargets, pausedDays, runEngine } from "../engine";
 import { RULES, type Rules } from "../rules";
-import { benchSets, cardioBlock, cfg, daily, eDaily, rankDaily, session, snap, workout, workoutsOn } from "./fixtures";
+import { benchSets, cardioBlock, cfg, daily, eDaily, eDailyFull, rankDaily, session, snap, workout, workoutsOn } from "./fixtures";
 
 type R = ReturnType<typeof runEngine>;
 const entries = (r: R, ...kinds: string[]) => r.ledger.filter(e => kinds.includes(e.kind)).map(e => `${e.kind}:${e.day}:${e.xp}`);
 const at = (day: string, h = 10) => `${day}T${String(h).padStart(2, "0")}:00:00Z`;
 /** A session on `day` with the penalty-quest-sized E daily (1.5×). */
 const penaltyDay = (day: string) => session(at(day), rankDaily(at(day), "E", 1.5));
-const eDay = (day: string) => session(at(day), eDaily(at(day)));
+const eDay = (day: string) => session(at(day), eDailyFull(at(day)));
 const pause = (start: string, end: string, declaredOn = "2026-12-01") => ({ pauses: [{ start, end, declaredOn }] });
 
 describe("penalty quest (SPEC §6.1)", () => {
   it("is the day's daily plus 50% of each target, rounded up", () => {
-    expect(penaltyTargets(RULES.dailyTargets.E)).toMatchObject({ pushup: 30, situp: 30, squat: 45, plank: 90 });
-    expect(penaltyTargets(RULES.dailyTargets.D)).toMatchObject({ pushup: 60, situp: 60, squat: 75, plank: 135 });
+    expect(penaltyTargets(RULES.dailyTargets.E)).toMatchObject({ pushup: 15, situp: 15, squat: 23, plank: 45 });
+    expect(penaltyTargets(RULES.dailyTargets.D)).toMatchObject({ pushup: 23, situp: 23, squat: 38, plank: 90 });
   });
 
   it("appears the day after a miss and is open until that day ends", () => {
     const r = runEngine(snap(daily("2026-12-01", 3)), cfg(), "2026-12-05");
-    expect(r.penalty).toMatchObject({ day: "2026-12-05", missedDay: "2026-12-04", status: "open", targets: { pushup: 30, squat: 45, plank: 90 } });
+    expect(r.penalty).toMatchObject({ day: "2026-12-05", missedDay: "2026-12-04", status: "open", targets: { pushup: 15, squat: 23, plank: 45 } });
     expect(entries(r, "penalty_cleared", "penalty_failed")).toEqual([]);
   });
 

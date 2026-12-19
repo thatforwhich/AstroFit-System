@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DAILY_TARGETS, RANK_NAMES, RANKS, RULES, RULES_VERSION, levelForXp, rankName, xpForLevel } from "../rules";
+import { DAILY_TARGETS, RANK_LEVELS, RANK_NAMES, RANKS, RULES, RULES_VERSION, dailyTargetsFor, levelForXp, rankName, xpForLevel, type DailyTargets, type Rank } from "../rules";
 
 describe("rules: levels (SPEC §7)", () => {
   it("T(n) = 50·(n² − 1)", () => {
@@ -28,9 +28,64 @@ describe("rules: levels (SPEC §7)", () => {
 describe("rules: daily targets (SPEC §3)", () => {
   it("matches the spec table", () => {
     expect(RANKS.map(r => [DAILY_TARGETS[r].pushup, DAILY_TARGETS[r].situp, DAILY_TARGETS[r].squat, DAILY_TARGETS[r].plank])).toEqual([
-      [20, 20, 30, 60], [40, 40, 50, 90], [60, 60, 70, 120], [80, 80, 90, 150], [100, 100, 100, 180], [100, 100, 100, 180],
+      [10, 10, 15, 30], [15, 15, 25, 60], [25, 25, 35, 75], [40, 40, 55, 90], [55, 55, 75, 120], [75, 75, 100, 150],
     ]);
     expect(RANKS.filter(r => DAILY_TARGETS[r].weightedVariant)).toEqual(["S"]);
+  });
+
+  it("starts light at E and never drops from one rank to the next", () => {
+    for (let i = 1; i < RANKS.length; i++) {
+      const lo = DAILY_TARGETS[RANKS[i - 1]], hi = DAILY_TARGETS[RANKS[i]];
+      for (const p of ["pushup", "situp", "squat", "plank"] as const) expect(hi[p]).toBeGreaterThanOrEqual(lo[p]);
+    }
+    expect(DAILY_TARGETS.E.pushup).toBeLessThanOrEqual(10);
+  });
+});
+
+describe("rules: daily targets by level (SPEC §3)", () => {
+  const row = (t: DailyTargets) => [t.pushup, t.situp, t.squat, t.plank];
+  const levelRank = (lv: number): Rank => [...RANKS].reverse().find(r => RANK_LEVELS[r] <= lv)!;
+
+  it("is each rank's row at the level that unlocks it", () => {
+    for (const r of RANKS) expect(dailyTargetsFor(RANK_LEVELS[r], r)).toEqual(DAILY_TARGETS[r]);
+  });
+
+  it("climbs in a straight line between rows, rounded to 5 reps and 15 s", () => {
+    expect(row(dailyTargetsFor(5, "E"))).toEqual([10, 10, 20, 45]);
+    expect(row(dailyTargetsFor(35, "C"))).toEqual([35, 35, 45, 90]);
+    expect(row(dailyTargetsFor(57, "B"))).toEqual([45, 45, 65, 105]);
+    for (let lv = 1; lv <= 110; lv++) {
+      const t = dailyTargetsFor(lv, levelRank(lv));
+      for (const p of ["pushup", "situp", "squat"] as const) expect(t[p] % 5).toBe(0);
+      expect(t.plank % 15).toBe(0);
+    }
+  });
+
+  it("never drops as the level rises, and a rank-up never makes it jump", () => {
+    for (let lv = 2; lv <= 110; lv++) {
+      const prev = dailyTargetsFor(lv - 1, levelRank(lv - 1)), now = dailyTargetsFor(lv, levelRank(lv));
+      for (const p of ["pushup", "situp", "squat", "plank"] as const) expect(now[p]).toBeGreaterThanOrEqual(prev[p]);
+      if (levelRank(lv) !== levelRank(lv - 1)) expect(row(now)).toEqual(row(dailyTargetsFor(lv - 1, levelRank(lv - 1))));
+    }
+  });
+
+  it("waits at the next rank's row until its trial is cleared", () => {
+    expect(row(dailyTargetsFor(7, "E"))).not.toEqual(row(DAILY_TARGETS.D));
+    expect(dailyTargetsFor(10, "E")).toEqual({ ...DAILY_TARGETS.D, weightedVariant: false });
+    expect(dailyTargetsFor(60, "E")).toEqual({ ...DAILY_TARGETS.D, weightedVariant: false });
+    expect(row(dailyTargetsFor(60, "C"))).toEqual(row(DAILY_TARGETS.B));
+    expect(dailyTargetsFor(250, "S")).toEqual(DAILY_TARGETS.S);
+  });
+
+  it("falls with the rank after a decay tier", () => {
+    expect(row(dailyTargetsFor(50, "B"))).toEqual([45, 45, 60, 90]);
+    expect(row(dailyTargetsFor(50, "C"))).toEqual(row(DAILY_TARGETS.B));
+    expect(row(dailyTargetsFor(50, "D"))).toEqual(row(DAILY_TARGETS.C));
+  });
+
+  it("asks for the weighted set only at S", () => {
+    expect(dailyTargetsFor(100, "A").weightedVariant).toBe(false);
+    expect(dailyTargetsFor(100, "S").weightedVariant).toBe(true);
   });
 
   it("has the spec's XP values and a version", () => {
@@ -42,8 +97,8 @@ describe("rules: daily targets (SPEC §3)", () => {
 });
 
 describe("rules: spec v2 (SPEC §4, §5, §10b)", () => {
-  it("is rules version 7 (R7 added the milestones, SPEC §12; R8 the check-ins, §10a)", () => {
-    expect(RULES_VERSION).toBe(7);
+  it("is rules version 8 (R7 milestones §12, R8 check-ins §10a, then the lighter rank-scaled dailies §3)", () => {
+    expect(RULES_VERSION).toBe(8);
   });
 
   it("workout quests and effort match SPEC §4", () => {

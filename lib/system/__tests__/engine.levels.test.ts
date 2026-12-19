@@ -2,12 +2,12 @@ import { describe, expect, it } from "vitest";
 import { runEngine } from "../engine";
 import { RULES } from "../rules";
 import { addDays } from "../../tz";
-import { cfg, eDaily, session, snap } from "./fixtures";
+import { cfg, eDailyFull, session, snap } from "./fixtures";
 
 function clearedDays(start: string, n: number) {
   return Array.from({ length: n }, (_, i) => {
     const d = addDays(start, i);
-    return session(`${d}T10:00:00Z`, eDaily(`${d}T10:30:00Z`));
+    return session(`${d}T10:00:00Z`, eDailyFull(`${d}T10:30:00Z`));
   });
 }
 
@@ -56,11 +56,12 @@ describe("XP and levels (SPEC §7)", () => {
     const r = runEngine(snap(clearedDays("2026-12-01", 31)), cfg(), "2026-12-31", rules);
     // 31 dailies (3100) + streak bonuses at 7 and 30 days (200 + 1000) + "Seven for seven" in the
     // three full weeks starting Dec 7, 14 and 21 (900). The week holding the start date can't clear it.
-    // M3: level 10 is reached on Dec 30 with a 30-day streak, which clears the rank D trial, so
-    // Dec 31's daily has rank D targets and the E-sized sets don't clear it (today, still open): 5100.
-    expect(r.state.totalXp).toBe(5100);
+    // M3: level 10 is reached on Dec 30 with a 30-day streak, which clears the rank D trial. Dec 31
+    // has rank D at level 10: Iron's row, the most E could ask, so the rank-up doesn't make the daily
+    // jump and E's full sets still clear it: 5100 + 100.
+    expect(r.state.totalXp).toBe(5200);
     expect(r.state.rank).toBe("D");
-    expect(r.today).toMatchObject({ rank: "D", status: "open" });
+    expect(r.today).toMatchObject({ rank: "D", status: "cleared", targets: RULES.dailyTargets.D });
     // T(10) = 4950, T(11) = 6000.
     expect(r.state.level).toBe(10);
     expect(r.ledger.filter(e => e.kind === "level_up")).toHaveLength(9);

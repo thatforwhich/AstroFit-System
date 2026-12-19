@@ -3,7 +3,7 @@
 
 import { addDays, localDay, mondayOf } from "../tz";
 import { bestE1rm, finishedInOrder, isWorking, type LiftHistory } from "./lifts";
-import { DAILY_PARTS, STAT_NAMES, STR_PATTERNS, type DailyPart, type Pattern, type Rank, type Rules, type StatName } from "./rules";
+import { DAILY_PARTS, STAT_NAMES, STR_PATTERNS, type DailyPart, type DailyTargets, type Pattern, type Rank, type Rules, type StatName } from "./rules";
 import type { Snapshot, SnapshotSession } from "./snapshot";
 
 export type Stats = Record<StatName, number>;
@@ -28,6 +28,8 @@ export type StatsProgress = {
   paused: Set<string>;
   /** Rank at the start of each judged day, for daily targets. Days without one use E. */
   rankOn: Map<string, Rank>;
+  /** The daily targets of each judged day (SPEC §3: from that day's starting level and rank). */
+  targetsOn: Map<string, DailyTargets>;
 };
 
 const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
@@ -121,7 +123,7 @@ export function statsCalculator(input: StatsInput) {
     for (let d = from; d <= day; d = addDays(d, 1)) {
       const t = totalsByDay.get(d);
       if (!t) continue;
-      const targets = rules.dailyTargets[p.rankOn.get(d) ?? "E"];
+      const targets = p.targetsOn.get(d) ?? rules.dailyTargets.E;
       dailyWork += DAILY_PARTS.reduce((n, part) => n + clamp01(t[part] / targets[part]), 0) / DAILY_PARTS.length;
     }
     const end = 0.5 * clamp01(workSets / weeks / r.endWeeklySets) + 0.5 * (dailyWork / r.windowDays);

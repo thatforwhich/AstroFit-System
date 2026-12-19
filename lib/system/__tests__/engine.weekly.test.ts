@@ -333,7 +333,9 @@ describe("daily streak bonus", () => {
   });
 
   it("a missed daily breaks the streak", () => {
-    const r = runEngine(snap([...daily("2026-12-01", 6), ...daily("2026-12-08", 7)]), cfg(), "2026-12-14");
+    // A doubled penalty quest, so the plain dailies of Dec 8 don't clear it and save the streak.
+    const hard = { ...RULES, penalty: { ...RULES.penalty, dailyExtra: 1 } };
+    const r = runEngine(snap([...daily("2026-12-01", 6), ...daily("2026-12-08", 7)]), cfg(), "2026-12-14", hard);
     expect(streaks(r)).toEqual(["2026-12-14:200"]);
     expect(r.ledger.find(e => e.kind === "streak_bonus")?.key).toBe("streak:2026-12-08:7");
   });
@@ -356,11 +358,11 @@ describe("daily streak bonus", () => {
     for (const kind of ["workout_show_up", "cardio", "weekly_cleared", "week_short", "streak_bonus", "penalty_failed"]) {
       expect(r.ledger.some(e => e.kind === kind)).toBe(true);
     }
-    // The weekly shortfall slows the climb, so level 10 and the rank D trial land on Dec 6. The E-sized
-    // dailies stop clearing from Dec 7; the last counted workout is Dec 15, so rank decays back to E on
-    // Dec 29. A new streak starts Dec 30 and hits 7 days on Jan 5.
+    // The weekly shortfall slows the climb, so level 10 and the rank D trial land on Dec 6. Iron's daily
+    // starts at E's top row, so the same dailies keep clearing (60-day streak on Dec 30) until level 14
+    // on Dec 31 asks for more squats. The last cleared day is Dec 31, so rank decays back to E on Jan 14.
     expect(r.ledger.filter(e => e.kind === "trial_cleared").map(e => e.day)).toEqual(["2026-12-06"]);
-    expect(r.ledger.filter(e => e.kind === "rank_decay").map(e => e.day)).toEqual(["2026-12-29"]);
-    expect(streaks(r)).toEqual(["2026-11-07:200", "2026-11-30:1000", "2027-01-05:200"]);
+    expect(r.ledger.filter(e => e.kind === "rank_decay").map(e => e.day)).toEqual(["2027-01-14"]);
+    expect(streaks(r)).toEqual(["2026-11-07:200", "2026-11-30:1000", "2026-12-30:1000"]);
   });
 });
